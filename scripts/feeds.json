@@ -1,0 +1,110 @@
+[
+  {
+    "name": "Niebezpiecznik",
+    "home": "https://niebezpiecznik.pl/",
+    "url": "https://feeds.feedburner.com/niebezpiecznik/",
+    "scope": "pl"
+  },
+  {
+    "name": "Zaufana Trzecia Strona",
+    "home": "https://zaufanatrzeciastrona.pl/",
+    "url": "https://zaufanatrzeciastrona.pl/feed.xml",
+    "scope": "pl"
+  },
+  {
+    "name": "Sekurak",
+    "home": "https://sekurak.pl/",
+    "url": "https://sekurak.pl/feed/",
+    "scope": "pl"
+  },
+  {
+    "name": "CyberDefence24",
+    "home": "https://cyberdefence24.pl/",
+    "url": "https://cyberdefence24.pl/_rss",
+    "scope": "pl",
+    "max_items": 30
+  },
+  {
+    "name": "CERT Polska",
+    "home": "https://cert.pl/",
+    "url": "https://cert.pl/rss.xml",
+    "scope": "pl"
+  },
+  {
+    "name": "Have I Been Pwned",
+    "home": "https://haveibeenpwned.com/",
+    "url": "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches",
+    "scope": "global",
+    "max_items": 10
+  },
+  {
+    "name": "BleepingComputer",
+    "home": "https://www.bleepingcomputer.com/",
+    "url": "https://www.bleepingcomputer.com/feed/",
+    "scope": "global",
+    "max_items": 20
+  },
+  {
+    "name": "The Hacker News",
+    "home": "https://thehackernews.com/",
+    "url": "https://feeds.feedburner.com/TheHackersNews",
+    "scope": "global",
+    "max_items": 15
+  },
+  {
+    "name": "The Record",
+    "home": "https://therecord.media/",
+    "url": "https://therecord.media/feed",
+    "scope": "global",
+    "max_items": 15
+  },
+  {
+    "name": "Antyweb",
+    "home": "https://antyweb.pl/",
+    "url": "https://antyweb.pl/feed",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "Komputer Świat",
+    "home": "https://www.komputerswiat.pl/",
+    "url": "https://www.komputerswiat.pl/.feed",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "Bankier.pl",
+    "home": "https://www.bankier.pl/",
+    "url": "https://www.bankier.pl/rss/wiadomosci.xml",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "Money.pl",
+    "home": "https://www.money.pl/",
+    "url": "https://www.money.pl/rss/rss.xml",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "RMF24",
+    "home": "https://www.rmf24.pl/",
+    "url": "https://www.rmf24.pl/fakty/polska/feed",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "TVN24",
+    "home": "https://tvn24.pl/",
+    "url": "https://tvn24.pl/najnowsze.xml",
+    "scope": "pl",
+    "filter_keywords": true
+  },
+  {
+    "name": "Interia Wydarzenia",
+    "home": "https://wydarzenia.interia.pl/",
+    "url": "https://wydarzenia.interia.pl/feed",
+    "scope": "pl",
+    "filter_keywords": true
+  }
+]

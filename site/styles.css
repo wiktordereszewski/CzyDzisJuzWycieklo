@@ -1,0 +1,249 @@
+:root {
+  --font-display: "Barlow Condensed", "Arial Narrow", "Impact", sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* 3-step body scale (hero H1 and brand exempt) */
+  --text-stat: clamp(1.375rem, 2.6vw, 2rem);
+  --text-body: clamp(0.975rem, 1.25vw, 1.0625rem);
+  --text-sm: 0.8125rem;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 180ms;
+
+  /* Default: JESZCZE NIE */
+  --bg: #0e3b2c;
+  --fg: #f3f7f4;
+  --fg-muted: #c2dfd1;
+  --rule: rgba(243, 247, 244, 0.24);
+  --link: #ffffff;
+  --link-underline: rgba(255, 255, 255, 0.65);
+}
+
+html[data-state="yes"] {
+  --bg: #b91c1c;
+  --fg: #fffdf9;
+  --fg-muted: #fde2e2;
+  --rule: rgba(255, 253, 249, 0.28);
+  --link: #ffffff;
+  --link-underline: rgba(255, 255, 255, 0.72);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  color: var(--fg);
+  background-color: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(1rem, 2.6vw, 2rem) clamp(1.125rem, 4vw, 3rem);
+  gap: clamp(1rem, 2.4vw, 1.75rem);
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.date-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.content {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: clamp(0.85rem, 2vw, 1.4rem);
+}
+
+.verdict {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.verdict--yes {
+  font-size: clamp(6.5rem, 26vw, 18.5rem);
+}
+
+.verdict--no {
+  font-size: clamp(3.75rem, 15.5vw, 12.25rem);
+}
+
+.counter-line {
+  margin: 0;
+  font-size: var(--text-stat);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.stats-line {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  max-width: 60ch;
+  text-wrap: balance;
+}
+
+.stats-line:empty {
+  display: none;
+}
+
+.incident-block {
+  width: 100%;
+  max-width: 58ch;
+  margin-top: 0.25rem;
+  padding-top: clamp(0.9rem, 1.8vw, 1.25rem);
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.incident-block[hidden] {
+  display: none;
+}
+
+.incident-text,
+.incident-extra {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.incident-extra {
+  color: var(--fg-muted);
+}
+
+.incident-extra[hidden] {
+  display: none;
+}
+
+.incident-block a {
+  color: var(--link);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1.5px;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.incident-block a:hover,
+.incident-block a:focus-visible {
+  opacity: 0.78;
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 92ch;
+}
+
+.footer p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.48;
+  color: var(--fg-muted);
+}
+
+.footer a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 0.18em;
+  transition: color var(--dur) var(--ease-out), text-decoration-color var(--dur) var(--ease-out);
+}
+
+.footer a:hover,
+.footer a:focus-visible {
+  color: var(--link);
+  text-decoration-color: var(--link-underline);
+}
+
+.disclaimer {
+  opacity: 0.88;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.15rem;
+  }
+
+  .verdict--no {
+    font-size: clamp(3.3rem, 19vw, 5rem);
+  }
+
+  .verdict--yes {
+    font-size: clamp(6rem, 34vw, 9rem);
+  }
+
+  .footer {
+    align-items: center;
+    text-align: center;
+    margin-inline: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incident-block a,
+  .footer a {
+    transition-duration: 0.01ms;
+  }
+}

@@ -1,0 +1,788 @@
+"""Fetch recent security RSS feeds and ask Gemini to detect confirmed data leaks."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from stats import (
+    TZ,
+    normalize_entity,
+    normalize_url,
+    now_warsaw,
+    slugify,
+    today_warsaw,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_FEEDS_PATH = Path(__file__).resolve().parent / "feeds.json"
+DEFAULT_DATA_PATH = ROOT / "data" / "leaks.json"
+USER_AGENT = "CzyDzisJuzWyciekloBot/1.0 (+https://github.com/)"
+
+DEFAULT_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
+]
+
+MIN_CONFIDENCE = 0.75
+ENTITY_DEDUP_DAYS = 7
+MAX_ITEM_SUMMARY_CHARS = 360
+MAX_PROMPT_ITEMS = 100
+
+# Substrings (lowercase) used only for general tech/business/news feeds with filter_keywords=true.
+PREFILTER_KEYWORDS = (
+    "wyciek",
+    "włamani",
+    "cyberatak",
+    "ransomware",
+    "haker",
+    "wykrad",
+    "kradzież danych",
+    "kradzieży danych",
+    "pesel",
+    "uodo",
+    "hasł",
+    "haseł",
+    "baz danych",
+    "baza danych",
+    "bazę danych",
+    "bazy danych",
+    "dane osobowe",
+    "danych osobowych",
+    "dane klientów",
+    "danych klientów",
+    "dane pracowników",
+    "danych pracowników",
+    "incydent bezpieczeństwa",
+    "incydencie bezpieczeństwa",
+    "naruszenie ochrony",
+    "naruszeniu ochrony",
+    "eksfiltracj",
+    "okup",
+    "breach",
+    "data leak",
+    "leaked",
+)
+
+
+def matches_leak_keywords(title: str, summary: str) -> bool:
+    haystack = f"{title} {summary}".lower()
+    return any(kw in haystack for kw in PREFILTER_KEYWORDS)
+
+
+@dataclass
+class FeedItem:
+    index: int
+    title: str
+    url: str
+    summary: str
+    published_at: datetime | None
+    source_name: str
+    scope: str
+
+
+def strip_html(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", " ", text)
+    cleaned = html.unescape(cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def parse_datetime(raw: str | None) -> datetime | None:
+    if not raw:
+        return None
+    val = raw.strip()
+    if not val:
+        return None
+    try:
+        dt = parsedate_to_datetime(val)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(TZ)
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        iso = val[:-1] + "+00:00" if val.endswith("Z") else val
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(TZ)
+    except ValueError:
+        return None
+
+
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower() if "}" in tag else tag.lower()
+
+
+def _child_text(elem: ET.Element, *names: str) -> str:
+    wanted = {n.lower() for n in names}
+    for child in elem:
+        if _local_tag(child.tag) in wanted and child.text:
+            return child.text.strip()
+    return ""
+
+
+def parse_feed_xml(
+    xml_bytes: bytes,
+    feed_cfg: dict[str, Any],
+    cutoff: datetime,
+    start_index: int = 1,
+) -> list[FeedItem]:
+    """Parse an RSS 2.0 or Atom feed into normalized FeedItem objects."""
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return []
+
+    feed_name = str(feed_cfg.get("name") or "Nieznane źródło")
+    scope = str(feed_cfg.get("scope") or "pl")
+    filter_kw = bool(feed_cfg.get("filter_keywords", False))
+    max_items = int(feed_cfg.get("max_items", 25 if filter_kw else 18))
+
+    root_name = _local_tag(root.tag)
+    raw_entries: list[tuple[str, str, str, datetime | None, str]] = []
+
+    if root_name == "rss" or any(_local_tag(c.tag) == "channel" for c in root):
+        for item in root.iter():
+            if _local_tag(item.tag) != "item":
+                continue
+            title = strip_html(_child_text(item, "title"))
+            link = _child_text(item, "link")
+            desc = strip_html(_child_text(item, "description", "encoded", "summary"))
+            pub = parse_datetime(_child_text(item, "pubdate", "date", "updated"))
+            raw_entries.append((title, link, desc, pub, feed_name))
+    elif root_name == "feed":
+        for entry in root.iter():
+            if _local_tag(entry.tag) != "entry":
+                continue
+            title = strip_html(_child_text(entry, "title"))
+            link = ""
+            for child in entry:
+                if _local_tag(child.tag) != "link":
+                    continue
+                href = (child.attrib.get("href") or "").strip()
+                rel = (child.attrib.get("rel") or "alternate").lower()
+                if href and (rel == "alternate" or not link):
+                    link = href
+                    if rel == "alternate":
+                        break
+            desc = strip_html(_child_text(entry, "summary", "content"))
+            pub = parse_datetime(_child_text(entry, "published", "updated"))
+            raw_entries.append((title, link, desc, pub, feed_name))
+
+    results: list[FeedItem] = []
+    idx = start_index
+    for pos, (title, link, desc, pub, source_name) in enumerate(raw_entries):
+        if not title or not link:
+            continue
+        if urlparse(link).scheme not in ("http", "https"):
+            continue
+        if pub is not None and pub < cutoff:
+            continue
+        if pub is None and pos >= 5:
+            continue
+        if filter_kw and not matches_leak_keywords(title, desc):
+            continue
+        results.append(
+            FeedItem(
+                index=idx,
+                title=title,
+                url=link,
+                summary=desc[:MAX_ITEM_SUMMARY_CHARS],
+                published_at=pub,
+                source_name=source_name,
+                scope=scope,
+            )
+        )
+        idx += 1
+        if len(results) >= max_items:
+            break
+    return results
+
+
+def fetch_all_feeds(
+    feeds_cfg: list[dict[str, Any]],
+    lookback_hours: int,
+    timeout: int = 12,
+) -> tuple[list[FeedItem], int]:
+    cutoff = now_warsaw() - timedelta(hours=lookback_hours)
+    items: list[FeedItem] = []
+    seen_urls: set[str] = set()
+    feeds_ok = 0
+
+    for cfg in feeds_cfg:
+        url = str(cfg.get("url") or "").strip()
+        if not url:
+            continue
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                xml_bytes = resp.read(2_000_000)
+            parsed = parse_feed_xml(xml_bytes, cfg, cutoff, start_index=len(items) + 1)
+            feeds_ok += 1
+            for entry in parsed:
+                norm = normalize_url(entry.url)
+                if norm and norm in seen_urls:
+                    continue
+                if norm:
+                    seen_urls.add(norm)
+                entry.index = len(items) + 1
+                items.append(entry)
+        except Exception as exc:
+            print(f"[warn] Feed failed ({cfg.get('name', url)}): {exc}", file=sys.stderr)
+
+    # Sort newest first while keeping undated entries at the end, then re-index.
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    items.sort(key=lambda x: x.published_at or epoch, reverse=True)
+    for i, entry in enumerate(items, start=1):
+        entry.index = i
+    return items, feeds_ok
+
+
+def resolve_redirect(url: str, timeout: int = 6) -> str:
+    """Resolve vertexaisearch or shortener redirects to a direct HTTP(S) URL."""
+    if not url or urlparse(url).scheme not in ("http", "https"):
+        return ""
+    for method in ("HEAD", "GET"):
+        try:
+            req = urllib.request.Request(
+                url,
+                method=method,
+                headers={"User-Agent": USER_AGENT},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                final_url = resp.geturl()
+                if urlparse(final_url).scheme in ("http", "https"):
+                    return final_url
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                loc = exc.headers.get("Location", "")
+                if urlparse(loc).scheme in ("http", "https"):
+                    return loc
+            if method == "HEAD" and exc.code in (403, 405):
+                continue
+            break
+        except Exception:
+            break
+    return url
+
+
+def build_prompt(
+    today: date,
+    feed_items: list[FeedItem],
+    recent_leaks: list[dict[str, Any]],
+    with_search: bool,
+) -> str:
+    yesterday = (today - timedelta(days=1)).isoformat()
+    two_days_ago = (today - timedelta(days=2)).isoformat()
+
+    # Keep all recent Polish items first if the combined list ever exceeds MAX_PROMPT_ITEMS.
+    if len(feed_items) > MAX_PROMPT_ITEMS:
+        pl_items = [it for it in feed_items if it.scope == "pl"]
+        global_items = [it for it in feed_items if it.scope != "pl"]
+        selected = (pl_items[:MAX_PROMPT_ITEMS] + global_items)[:MAX_PROMPT_ITEMS]
+        selected.sort(key=lambda x: x.index)
+    else:
+        selected = feed_items
+
+    rss_lines = []
+    for item in selected:
+        pub_str = item.published_at.strftime("%Y-%m-%d %H:%M") if item.published_at else "brak daty"
+        snippet = f" | {item.summary}" if item.summary else ""
+        rss_lines.append(
+            f"[{item.index}] ({pub_str}, {item.source_name}, {item.scope}) {item.title}{snippet}"
+        )
+    rss_block = "\n".join(rss_lines) if rss_lines else "(brak artykułów z RSS)"
+
+    existing_lines = [
+        f"- {l.get('date')}: {l.get('entity')} ({l.get('sourceName', '')})"
+        for l in recent_leaks[:15]
+    ]
+    existing_block = "\n".join(existing_lines) if existing_lines else "(brak)"
+
+    search_instruction = (
+        "Masz włączone Google Search. Oprócz poniższej listy RSS wyszukaj krótko w sieci, "
+        f"czy w dniach {yesterday} lub {today.isoformat()} w polskich lub znanych mediach "
+        "technologicznych/security pojawiły się potwierdzone doniesienia o nowym wycieku danych "
+        "w Polsce lub w bardzo dużym globalnym serwisie używanym przez Polaków."
+        if with_search
+        else "Analizuj wyłącznie poniższą listę artykułów z RSS. Nie wymyślaj żadnych źródeł ani linków spoza listy."
+    )
+
+    return f"""Jesteś bardzo ostrożnym, neutralnym redaktorem monitoringu wycieków danych.
+Dzisiejsza data (strefa Europe/Warsaw): {today.isoformat()} (wczoraj: {yesterday}, przedwczoraj: {two_days_ago}).
+
+{search_instruction}
+
+ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
+1. Zwracaj WYŁĄCZNIE **potwierdzone** wycieki danych (ujawniona lub wykradziona baza danych, hasła, dane osobowe, dokumenty, ransomware z potwierdzoną kradzieżą/eksfiltracją danych, wrażliwy kod źródłowy).
+2. Zakres:
+   - Polska (polskie firmy, sklepy, urzędy, samorządy, szkoły, uczelnie, szpitale, serwisy, instytucje) -> scope "pl".
+   - Globalne -> scope "global" TYLKO jeśli dotyczy masowego serwisu/platformy realnie używanej przez bardzo wielu Polaków (np. globalny gigant, popularna aplikacja/gra/chmura). Małe zagraniczne firmy, lokalne szpitale/szkoły/urzędy w USA czy Europie Zachodniej ORAZ lokalne aplikacje i spółki-córki działające głównie w jednym obcym kraju (np. francuska aplikacja znanego banku) ODRZUCAJ.
+3. ODRZUCAJ:
+   - same ataki DDoS, awarie techniczne, phishing/scam (np. fałszywe SMS-y podszywające się pod InPost/bank),
+   - same włamania lub „nieuprawniony dostęp do infrastruktury/systemów”, jeśli źródło nie potwierdza, że doszło do wycieku/kradzieży/ujawnienia danych,
+   - artykuły mówiące wyłącznie o „możliwym wycieku” lub „potencjalnym ryzyku wycieku” bez potwierdzenia eksfiltracji lub dostępu do konkretnych danych,
+   - luki bezpieczeństwa (CVE / 0-day) bez potwierdzonego wycieku danych,
+   - niepotwierdzone plotki lub samo niesprawdzone twierdzenie grupy ransomware bez potwierdzenia wiarygodnego medium lub ofiary,
+   - stare wycieki sprzed tygodni/miesięcy/lat (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „nowa analiza starej bazy”),
+   - incydenty z listy już zapisanych poniżej.
+4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}).
+5. Jeśli artykuł pochodzi z poniższej listy RSS, podaj jego dokładny numer w `rss_id` (wtedy `source_url` może być puste). Jeśli pochodzi wyłącznie z Google Search, ustaw `rss_id` na null i podaj dokładny `source_url` oraz `source_name`.
+6. Jeśli kilka źródeł opisuje ten sam wyciek, zwróć go RAZ i preferuj polskie źródło (Niebezpiecznik, Zaufana Trzecia Strona, Sekurak, CERT Polska, CyberDefence24).
+7. `summary`: jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków), sformułowane jako relacja z mediów (np. „Według doniesień mediów potwierdzono wyciek...”), bez własnych oskarżeń, bez wykrzykników, bez myślników pauzowych (—).
+8. Jeśli nie ma żadnego kwalifikującego się wycieku, zwróć pustą tablicę.
+
+JUŻ ZAPISANE OSTATNIE WYCIEKI (nie duplikuj):
+{existing_block}
+
+ARTYKUŁY Z RSS (ostatnie godziny):
+{rss_block}
+
+Zwróć WYŁĄCZNIE poprawny obiekt JSON w tym dokładnie formacie (bez dodatkowego komentarza):
+{{
+  "leaks": [
+    {{
+      "entity": "Krótka nazwa podmiotu (np. Nazwa Firmy)",
+      "date": "{today.isoformat()}",
+      "summary": "Jedno krótkie, neutralne zdanie po polsku.",
+      "scope": "pl",
+      "confirmed": true,
+      "confidence": 0.9,
+      "rss_id": 1,
+      "source_name": "Niebezpiecznik",
+      "source_url": ""
+    }}
+  ]
+}}
+"""
+
+
+def extract_json_payload(text: str) -> dict[str, Any]:
+    raw = (text or "").strip()
+    if not raw:
+        return {"leaks": []}
+
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL | re.IGNORECASE)
+    if fenced:
+        raw = fenced.group(1)
+    else:
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            raw = raw[start : end + 1]
+
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {"leaks": []}
+    except json.JSONDecodeError:
+        return {"leaks": []}
+
+
+def extract_grounding_urls(response: Any) -> list[tuple[str, str]]:
+    """Return list of (uri, title) from Gemini grounding_metadata chunks."""
+    out: list[tuple[str, str]] = []
+    candidates = getattr(response, "candidates", None) or []
+    for cand in candidates:
+        meta = getattr(cand, "grounding_metadata", None)
+        if not meta:
+            continue
+        chunks = getattr(meta, "grounding_chunks", None) or []
+        for chunk in chunks:
+            web = getattr(chunk, "web", None)
+            if not web:
+                continue
+            uri = getattr(web, "uri", None) or ""
+            title = getattr(web, "title", None) or ""
+            if uri:
+                out.append((uri, title))
+    return out
+
+
+def _is_model_not_found(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "404" in msg or "not_found" in msg or "is not found" in msg
+
+
+def _is_grounding_unavailable(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "429",
+            "resource_exhausted",
+            "quota",
+            "billing",
+            "grounding",
+            "search tool",
+            "permission_denied",
+            "not supported",
+        )
+    )
+
+
+def call_gemini(
+    api_key: str,
+    models: list[str],
+    today: date,
+    feed_items: list[FeedItem],
+    recent_leaks: list[dict[str, Any]],
+    grounding_mode: str,
+) -> tuple[dict[str, Any], list[tuple[str, str]], str, str]:
+    """Call Gemini API and return (payload, grounding_chunks, model_used, search_mode)."""
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key)
+    try_grounding = grounding_mode in ("auto", "on")
+    last_error: Exception | None = None
+
+    for model_name in models:
+        if try_grounding:
+            prompt = build_prompt(today, feed_items, recent_leaks, with_search=True)
+            cfg = types.GenerateContentConfig(
+                tools=[types.Tool(google_search=types.GoogleSearch())],
+                temperature=0.0,
+            )
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=cfg,
+                )
+                return (
+                    extract_json_payload(resp.text or ""),
+                    extract_grounding_urls(resp),
+                    model_name,
+                    "rss+grounding",
+                )
+            except Exception as exc:
+                last_error = exc
+                if _is_model_not_found(exc):
+                    print(f"[warn] Model {model_name} unavailable, trying next.", file=sys.stderr)
+                    continue
+                if grounding_mode == "auto" and _is_grounding_unavailable(exc):
+                    print(
+                        f"[warn] Search grounding unavailable on {model_name} ({exc}); falling back to RSS-only.",
+                        file=sys.stderr,
+                    )
+                else:
+                    raise
+
+        # RSS-only mode (either requested or automatic fallback when grounding requires billing)
+        if not feed_items:
+            return {"leaks": []}, [], model_name, "rss-empty"
+
+        prompt = build_prompt(today, feed_items, recent_leaks, with_search=False)
+        cfg = types.GenerateContentConfig(
+            temperature=0.0,
+            response_mime_type="application/json",
+        )
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=cfg,
+            )
+            return extract_json_payload(resp.text or ""), [], model_name, "rss-only"
+        except Exception as exc:
+            last_error = exc
+            if _is_model_not_found(exc):
+                print(f"[warn] Model {model_name} unavailable, trying next.", file=sys.stderr)
+                continue
+            raise
+
+    if last_error is not None:
+        raise last_error
+    return {"leaks": []}, [], "", "none"
+
+
+def validate_and_merge(
+    data: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    feed_items: list[FeedItem],
+    grounding_chunks: list[tuple[str, str]],
+    now: datetime,
+    resolve_redirects: bool = True,
+) -> list[dict[str, Any]]:
+    """Verify candidate leaks against fetched RSS items or grounding URLs, then deduplicate."""
+    today = today_warsaw(now)
+    earliest_allowed = today - timedelta(days=2)
+
+    rss_by_index = {item.index: item for item in feed_items}
+    rss_by_norm_url = {normalize_url(item.url): item for item in feed_items if normalize_url(item.url)}
+
+    # Build lookup of verified grounding URLs (lazy-resolve only if needed).
+    grounding_resolved: dict[str, tuple[str, str]] | None = None
+
+    def get_grounding_map() -> dict[str, tuple[str, str]]:
+        nonlocal grounding_resolved
+        if grounding_resolved is not None:
+            return grounding_resolved
+        mapping: dict[str, tuple[str, str]] = {}
+        for uri, title in grounding_chunks:
+            norm_raw = normalize_url(uri)
+            final_url = resolve_redirect(uri) if resolve_redirects else uri
+            norm_final = normalize_url(final_url)
+            if norm_raw:
+                mapping[norm_raw] = (final_url or uri, title)
+            if norm_final:
+                mapping[norm_final] = (final_url or uri, title)
+        grounding_resolved = mapping
+        return mapping
+
+    ignored_raw = data.get("ignored") if isinstance(data.get("ignored"), list) else []
+    ignored_tokens = {str(x).strip().lower() for x in ignored_raw if str(x).strip()}
+    ignored_urls = {normalize_url(str(x)) for x in ignored_raw if normalize_url(str(x))}
+    ignored_entities = {normalize_entity(str(x)) for x in ignored_raw if str(x).strip()}
+
+    existing: list[dict[str, Any]] = data.setdefault("leaks", [])
+    existing_ids = {str(l.get("id", "")).lower() for l in existing}
+    existing_urls = {normalize_url(str(l.get("sourceUrl", ""))) for l in existing}
+
+    def is_duplicate_entity(entity_norm: str, leak_dt: date) -> bool:
+        if not entity_norm:
+            return False
+        for item in existing:
+            other_norm = normalize_entity(str(item.get("entity", "")))
+            if not other_norm:
+                continue
+            if other_norm == entity_norm or (
+                len(min(other_norm, entity_norm, key=len)) >= 5
+                and (other_norm in entity_norm or entity_norm in other_norm)
+            ):
+                try:
+                    other_dt = date.fromisoformat(str(item.get("date", "")))
+                    if abs((leak_dt - other_dt).days) <= ENTITY_DEDUP_DAYS:
+                        return True
+                except ValueError:
+                    return True
+        return False
+
+    added: list[dict[str, Any]] = []
+
+    for cand in candidates:
+        if not isinstance(cand, dict):
+            continue
+        if cand.get("confirmed") is not True:
+            continue
+        try:
+            confidence = float(cand.get("confidence", 0.0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        if confidence < MIN_CONFIDENCE:
+            continue
+
+        entity = str(cand.get("entity") or "").strip()
+        summary = str(cand.get("summary") or "").strip()
+        raw_date = str(cand.get("date") or "").strip()
+        scope = "global" if str(cand.get("scope") or "").lower() == "global" else "pl"
+        if not entity or not summary:
+            continue
+
+        try:
+            leak_dt = date.fromisoformat(raw_date)
+        except ValueError:
+            continue
+        if leak_dt < earliest_allowed or leak_dt > today:
+            continue
+
+        # Verify source against RSS index, RSS URL, or grounding chunk URL.
+        verified_url = ""
+        verified_source = str(cand.get("source_name") or "").strip()
+        rss_id = cand.get("rss_id")
+        if isinstance(rss_id, int) and rss_id in rss_by_index:
+            rss_item = rss_by_index[rss_id]
+            verified_url = rss_item.url
+            verified_source = rss_item.source_name or verified_source
+            if rss_item.published_at is not None:
+                rss_day = rss_item.published_at.date()
+                if earliest_allowed <= rss_day <= today and abs((rss_day - leak_dt).days) <= 1:
+                    leak_dt = rss_day
+        else:
+            raw_url = str(cand.get("source_url") or "").strip()
+            norm_cand = normalize_url(raw_url)
+            if norm_cand and norm_cand in rss_by_norm_url:
+                rss_item = rss_by_norm_url[norm_cand]
+                verified_url = rss_item.url
+                verified_source = rss_item.source_name or verified_source
+            elif norm_cand:
+                gmap = get_grounding_map()
+                if norm_cand in gmap:
+                    final_url, gtitle = gmap[norm_cand]
+                    verified_url = final_url
+                    if not verified_source:
+                        verified_source = gtitle or urlparse(final_url).netloc.removeprefix("www.")
+
+        if not verified_url:
+            print(f"[skip] Unverified source for candidate: {entity}", file=sys.stderr)
+            continue
+
+        if not verified_source:
+            verified_source = urlparse(verified_url).netloc.removeprefix("www.")
+
+        # Sanitize summary (avoid em-dashes and excessive length).
+        summary = summary.replace("—", "-").replace("–", "-")
+        summary = re.sub(r"\s+", " ", summary).strip()
+        if len(summary) > 220:
+            summary = summary[:217].rstrip(" ,;.") + "..."
+
+        leak_date_iso = leak_dt.isoformat()
+        leak_id = f"{leak_date_iso}-{slugify(entity)}"
+        norm_url = normalize_url(verified_url)
+        entity_norm = normalize_entity(entity)
+
+        if (
+            leak_id.lower() in ignored_tokens
+            or norm_url in ignored_urls
+            or entity_norm in ignored_entities
+        ):
+            print(f"[skip] Ignored candidate: {leak_id}", file=sys.stderr)
+            continue
+
+        if (
+            leak_id.lower() in existing_ids
+            or norm_url in existing_urls
+            or is_duplicate_entity(entity_norm, leak_dt)
+        ):
+            print(f"[skip] Duplicate candidate: {leak_id}", file=sys.stderr)
+            continue
+
+        record = {
+            "id": leak_id,
+            "date": leak_date_iso,
+            "discoveredAt": now.astimezone(TZ).isoformat(timespec="seconds"),
+            "entity": entity,
+            "summary": summary,
+            "scope": scope,
+            "sourceName": verified_source,
+            "sourceUrl": verified_url,
+        }
+        existing.append(record)
+        existing_ids.add(leak_id.lower())
+        existing_urls.add(norm_url)
+        added.append(record)
+
+    existing.sort(
+        key=lambda item: (str(item.get("date", "")), str(item.get("discoveredAt", ""))),
+        reverse=True,
+    )
+    return added
+
+
+def write_github_output(key: str, value: str) -> None:
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if not gh_out:
+        return
+    with open(gh_out, "a", encoding="utf-8") as handle:
+        handle.write(f"{key}={value}\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Check for confirmed data leaks.")
+    parser.add_argument("--feeds", type=Path, default=DEFAULT_FEEDS_PATH)
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA_PATH)
+    parser.add_argument("--status-out", type=Path, default=None)
+    parser.add_argument("--lookback-hours", type=int, default=int(os.environ.get("LOOKBACK_HOURS", "48")))
+    parser.add_argument(
+        "--grounding",
+        choices=("auto", "on", "off"),
+        default=os.environ.get("SEARCH_GROUNDING", "off").lower(),
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Do not modify data/leaks.json.")
+    parser.add_argument("--dry-run-rss", action="store_true", help="Only fetch/parse RSS feeds, skip Gemini.")
+    args = parser.parse_args()
+
+    now = now_warsaw()
+    today = today_warsaw(now)
+
+    feeds_cfg = json.loads(args.feeds.read_text(encoding="utf-8"))
+    if args.data.exists():
+        data = json.loads(args.data.read_text(encoding="utf-8"))
+    else:
+        data = {"monitoringStarted": today.isoformat(), "leaks": [], "ignored": []}
+
+    feed_items, feeds_ok = fetch_all_feeds(feeds_cfg, args.lookback_hours)
+    print(f"[info] Fetched {len(feed_items)} recent items from {feeds_ok}/{len(feeds_cfg)} feeds.")
+
+    if args.dry_run_rss:
+        for item in feed_items[:15]:
+            ts = item.published_at.strftime("%Y-%m-%d %H:%M") if item.published_at else "no-date"
+            print(f"  [{item.index:02d}] {ts} | {item.source_name} | {item.title}")
+        write_github_output("changed", "false")
+        return 0
+
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        print("[error] GEMINI_API_KEY is not set.", file=sys.stderr)
+        write_github_output("changed", "false")
+        return 1
+
+    env_model = os.environ.get("GEMINI_MODEL", "").strip()
+    models = [env_model] + [m for m in DEFAULT_MODELS if m != env_model] if env_model else list(DEFAULT_MODELS)
+
+    recent_leaks = data.get("leaks", [])[:15]
+    payload, grounding_chunks, model_used, search_mode = call_gemini(
+        api_key=api_key,
+        models=models,
+        today=today,
+        feed_items=feed_items,
+        recent_leaks=recent_leaks,
+        grounding_mode=args.grounding,
+    )
+
+    candidates = payload.get("leaks") if isinstance(payload.get("leaks"), list) else []
+    added = validate_and_merge(data, candidates, feed_items, grounding_chunks, now)
+    print(
+        f"[info] Model={model_used} mode={search_mode} grounding_chunks={len(grounding_chunks)} "
+        f"candidates={len(candidates)} added={len(added)}"
+    )
+    for item in added:
+        print(f"  + {item['date']} | {item['entity']} | {item['sourceName']} | {item['sourceUrl']}")
+
+    changed = len(added) > 0
+    if changed and not args.dry_run:
+        args.data.parent.mkdir(parents=True, exist_ok=True)
+        args.data.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    status = {
+        "lastChecked": now.isoformat(timespec="seconds"),
+        "lastCheckOk": True,
+        "searchMode": search_mode,
+        "model": model_used,
+        "feedsOk": feeds_ok,
+        "feedsTotal": len(feeds_cfg),
+    }
+    if args.status_out is not None:
+        args.status_out.parent.mkdir(parents=True, exist_ok=True)
+        args.status_out.write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    write_github_output("changed", "true" if changed else "false")
+    write_github_output("added_count", str(len(added)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

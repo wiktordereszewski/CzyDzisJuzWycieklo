@@ -1,0 +1,5 @@
+Font files in this directory are self-hosted subsets (latin and latin-ext) of:
+- Barlow Condensed (by Jeremy Tribby) — SIL Open Font License 1.1
+- Inter (by Rasmus Andersson) — SIL Open Font License 1.1
+
+Full license text: https://openfontlicense.org/

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pl" data-state="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Czy dziś już wyciekło?</title>
+  <meta name="description" content="Sprawdź, czy dziś potwierdzono nowy wyciek danych w Polsce lub w dużym serwisie używanym przez Polaków.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pl_PL">
+  <meta property="og:title" content="__OG_TITLE__">
+  <meta property="og:description" content="__OG_DESCRIPTION__">
+  <meta property="og:image" content="__OG_IMAGE__">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="__OG_URL__">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="__OG_TITLE__">
+  <meta name="twitter:description" content="__OG_DESCRIPTION__">
+  <meta name="twitter:image" content="__OG_IMAGE__">
+  <meta name="theme-color" content="#0e3b2c" id="theme-color-meta">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="./">Czy dziś już wyciekło?</a>
+      <p class="date-label" id="today-label"></p>
+    </header>
+
+    <main class="stage">
+      <section class="content" aria-live="polite">
+        <h1 class="verdict verdict--no" id="verdict">JESZCZE NIE</h1>
+        <p class="counter-line" id="counter-line">Ładowanie danych...</p>
+        <p class="stats-line" id="stats-line"></p>
+
+        <div class="incident-block" id="incident-block" hidden>
+          <p class="incident-text" id="incident-text"></p>
+          <p class="incident-extra" id="incident-extra" hidden></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p id="checked-line">Ostatnio sprawdzono: brak danych</p>
+      <p class="sources-line">Monitorowane źródła RSS: __SOURCES_HTML__.</p>
+      <p class="disclaimer">Strona automatycznie cytuje doniesienia powyższych mediów o potwierdzonych wyciekach danych i nie publikuje własnych ustaleń. Nie używa własnych plików cookies, analityki ani zewnętrznych zasobów; hosting zapewnia GitHub Pages, który może zapisywać standardowe logi serwera (w tym adres IP).</p>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
