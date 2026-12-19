@@ -1,16 +1,6 @@
 {
-  "monitoringStarted": "2026-12-19",
+  "monitoringStarted": "2026-12-17",
   "leaks": [
-    {
-      "id": "2026-12-18-quest-diagnostics",
-      "date": "2026-12-18",
-      "discoveredAt": "2026-12-19T01:02:26+01:00",
-      "entity": "Quest Diagnostics",
-      "summary": "Według doniesień mediów potwierdzono wyciek danych medycznych i osobowych 2,45 miliona pacjentów.",
-      "scope": "global",
-      "sourceName": "BleepingComputer",
-      "sourceUrl": "https://www.bleepingcomputer.com/news/security/quest-diagnostics-breach-exposes-health-data-of-245-million-patients/"
-    },
     {
       "id": "2026-12-18-pepper",
       "date": "2026-12-18",
@@ -20,16 +10,6 @@
       "scope": "pl",
       "sourceName": "Sekurak",
       "sourceUrl": "https://sekurak.pl/wlamanie-do-pepper-pl-wyciekly-hasla-w-formie-hashy/"
-    },
-    {
-      "id": "2026-12-18-hmrc",
-      "date": "2026-12-18",
-      "discoveredAt": "2026-12-19T01:02:26+01:00",
-      "entity": "HMRC",
-      "summary": "Według doniesień mediów brytyjski urząd podatkowy został upomniany za nieinformowanie 8,5 miliona osób o kradzieży ich danych.",
-      "scope": "global",
-      "sourceName": "The Record",
-      "sourceUrl": "https://therecord.media/british-tax-agency-hacked-and-never-told-victims"
     },
     {
       "id": "2026-12-18-biznes-gov-pl",
@@ -52,16 +32,6 @@
       "sourceUrl": "https://www.bleepingcomputer.com/news/security/deloitte-breach-exposed-payroll-data-of-nearly-390-000-employees/"
     },
     {
-      "id": "2026-12-18-1password",
-      "date": "2026-12-18",
-      "discoveredAt": "2026-12-19T01:02:26+01:00",
-      "entity": "1Password",
-      "summary": "Według doniesień mediów atak na platformę doprowadził do kradzieży danych kont klientów w wyniku incydentu zapoczątkowanego fałszywą rekrutacją.",
-      "scope": "global",
-      "sourceName": "The Hacker News",
-      "sourceUrl": "https://thehackernews.com/2026/12/1password-hack-began-with-fake-job.html"
-    },
-    {
       "id": "2026-12-17-comarch-bi-point",
       "date": "2026-12-17",
       "discoveredAt": "2026-12-19T01:02:26+01:00",
@@ -70,17 +40,13 @@
       "scope": "pl",
       "sourceName": "CyberDefence24",
       "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/incydent-w-comarch-bi-point-zagrozone-dane-klientow"
-    },
-    {
-      "id": "2026-12-17-linxo-credit-agricole",
-      "date": "2026-12-17",
-      "discoveredAt": "2026-12-19T01:02:26+01:00",
-      "entity": "Linxo (Crédit Agricole)",
-      "summary": "Według doniesień mediów cyberatak na aplikację finansową dotknął setki tysięcy osób, ujawniając dane osobowe oraz numery rachunków.",
-      "scope": "global",
-      "sourceName": "CyberDefence24",
-      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/cyberataki/atak-na-spolke-credit-agricole-wyciekly-dane-setek-tysiecy-osob"
     }
   ],
-  "ignored": []
+  "ignored": [
+    "2026-12-18-quest-diagnostics",
+    "2026-12-18-hmrc",
+    "2026-12-18-1password",
+    "2026-12-17-linxo-credit-agricole",
+    "2026-12-17-linxo"
+  ]
 }

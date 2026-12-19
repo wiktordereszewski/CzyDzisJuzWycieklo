@@ -72,6 +72,9 @@
     const leaks = Array.isArray(data.leaks) ? data.leaks.filter((l) => l && l.date) : [];
     const sorted = [...leaks].sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
+      const scopeA = (a.scope || "pl").toLowerCase() === "pl" ? 1 : 0;
+      const scopeB = (b.scope || "pl").toLowerCase() === "pl" ? 1 : 0;
+      if (scopeA !== scopeB) return scopeB - scopeA;
       return (b.discoveredAt || "").localeCompare(a.discoveredAt || "");
     });
 

@@ -109,7 +109,11 @@ def compute_stats(data: dict[str, Any], today: date | None = None) -> dict[str, 
     leaks = [item for item in raw_leaks if isinstance(item, dict) and item.get("date")]
     sorted_leaks = sorted(
         leaks,
-        key=lambda item: (str(item.get("date", "")), str(item.get("discoveredAt", ""))),
+        key=lambda item: (
+            str(item.get("date", "")),
+            1 if str(item.get("scope", "pl")).lower() == "pl" else 0,
+            str(item.get("discoveredAt", "")),
+        ),
         reverse=True,
     )
 

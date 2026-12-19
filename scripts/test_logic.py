@@ -63,6 +63,17 @@ class TestStats(unittest.TestCase):
         self.assertEqual(s["days_since"], 0)
         self.assertEqual(s["best_streak"], 18)
 
+    def test_polish_scope_sorted_before_global_same_day(self) -> None:
+        data = {
+            "monitoringStarted": "2026-12-01",
+            "leaks": [
+                {"id": "g", "date": "2026-12-18", "scope": "global", "discoveredAt": "2026-12-19T01:05:00+01:00", "entity": "Global"},
+                {"id": "p", "date": "2026-12-18", "scope": "pl", "discoveredAt": "2026-12-19T01:00:00+01:00", "entity": "Polski"},
+            ],
+        }
+        s = compute_stats(data, today=date(2026, 12, 19))
+        self.assertEqual(s["latest_leak"]["entity"], "Polski")
+
     def test_helpers(self) -> None:
         self.assertEqual(plural_days(0), "dni")
         self.assertEqual(plural_days(1), "dzień")
@@ -228,6 +239,18 @@ class TestCheckLeaks(unittest.TestCase):
                 "scope": "pl",
                 "confirmed": True,
                 "confidence": 0.95,
+                "rss_id": 2,
+            },
+            # Not relevant to Poland
+            {
+                "entity": "HMRC",
+                "date": "2026-12-19",
+                "pl_relevance": "Brytyjski urząd podatkowy, nie dotyczy Polski.",
+                "affects_poland": False,
+                "summary": "Wyciek w UK.",
+                "scope": "global",
+                "confirmed": True,
+                "confidence": 0.99,
                 "rss_id": 2,
             },
             # Valid via grounding URL

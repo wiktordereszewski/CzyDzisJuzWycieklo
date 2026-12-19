@@ -338,16 +338,22 @@ Dzisiejsza data (strefa Europe/Warsaw): {today.isoformat()} (wczoraj: {yesterday
 
 ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
 1. Zwracaj WYŁĄCZNIE **potwierdzone** wycieki danych (ujawniona lub wykradziona baza danych, hasła, dane osobowe, dokumenty, ransomware z potwierdzoną kradzieżą/eksfiltracją danych, wrażliwy kod źródłowy).
-2. Zakres:
-   - Polska (polskie firmy, sklepy, urzędy, samorządy, szkoły, uczelnie, szpitale, serwisy, instytucje) -> scope "pl".
-   - Globalne -> scope "global" TYLKO jeśli dotyczy masowego serwisu/platformy realnie używanej przez bardzo wielu Polaków (np. globalny gigant, popularna aplikacja/gra/chmura). Małe zagraniczne firmy, lokalne szpitale/szkoły/urzędy w USA czy Europie Zachodniej ORAZ lokalne aplikacje i spółki-córki działające głównie w jednym obcym kraju (np. francuska aplikacja znanego banku) ODRZUCAJ.
+2. Zakres — TEST POLSKI (BEZWZGLĘDNY):
+   - Polska (polskie firmy, sklepy, urzędy, samorządy, szkoły, uczelnie, szpitale, serwisy, instytucje) -> scope "pl", `affects_poland: true`.
+   - Globalne -> scope "global" i `affects_poland: true` TYLKO jeśli dziesiątki tysięcy zwykłych mieszkańców Polski realnie mają tam konto lub powierzają temu podmiotowi swoje dane (albo ma duże oddziały/klientów w Polsce).
+   - Przykłady TAK (`global`): Booking.com, Facebook, Netflix, Spotify, Steam, Discord, LinkedIn, 1Password, Adobe, GitHub, Microsoft, Google, Apple, PayPal, Revolut, Uber, Ryanair, Deloitte (globalna sieć z tysiącami pracowników w Polsce).
+   - Przykłady NIE (ODRZUCAJ, nawet jeśli ofiar są miliony!):
+     * zagraniczne urzędy rządowe i skarbowe (np. brytyjski HMRC, amerykański IRS),
+     * zagraniczne sieci medyczne, laboratoria, szpitale i ubezpieczyciele (np. Quest Diagnostics w USA, NHS w UK),
+     * zagraniczni operatorzy telekomunikacyjni, linie lokalne i sieci sklepów niedziałające w Polsce,
+     * zagraniczne banki, fintechy i aplikacje działające głównie w jednym obcym kraju (np. francuskie Linxo, nawet jeśli właścicielem jest bank obecny w Polsce).
 3. ODRZUCAJ:
    - same ataki DDoS, awarie techniczne, phishing/scam (np. fałszywe SMS-y podszywające się pod InPost/bank),
    - same włamania lub „nieuprawniony dostęp do infrastruktury/systemów”, jeśli źródło nie potwierdza, że doszło do wycieku/kradzieży/ujawnienia danych,
    - artykuły mówiące wyłącznie o „możliwym wycieku” lub „potencjalnym ryzyku wycieku” bez potwierdzenia eksfiltracji lub dostępu do konkretnych danych,
    - luki bezpieczeństwa (CVE / 0-day) bez potwierdzonego wycieku danych,
    - niepotwierdzone plotki lub samo niesprawdzone twierdzenie grupy ransomware bez potwierdzenia wiarygodnego medium lub ofiary,
-   - stare wycieki sprzed tygodni/miesięcy/lat (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „nowa analiza starej bazy”),
+   - stare wycieki oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 3 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
    - incydenty z listy już zapisanych poniżej.
 4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}).
 5. Jeśli artykuł pochodzi z poniższej listy RSS, podaj jego dokładny numer w `rss_id` (wtedy `source_url` może być puste). Jeśli pochodzi wyłącznie z Google Search, ustaw `rss_id` na null i podaj dokładny `source_url` oraz `source_name`.
@@ -367,6 +373,8 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w tym dokładnie formacie (bez dodatkow
     {{
       "entity": "Krótka nazwa podmiotu (np. Nazwa Firmy)",
       "date": "{today.isoformat()}",
+      "pl_relevance": "Krótkie uzasadnienie, dlaczego dotyczy mieszkańców Polski (lub dlaczego nie).",
+      "affects_poland": true,
       "summary": "Jedno krótkie, neutralne zdanie po polsku.",
       "scope": "pl",
       "confirmed": true,
@@ -588,6 +596,12 @@ def validate_and_merge(
             continue
         if cand.get("confirmed") is not True:
             continue
+        if "affects_poland" in cand and cand.get("affects_poland") is not True:
+            print(
+                f"[skip] Not relevant to Poland: {cand.get('entity')} ({cand.get('pl_relevance', '')})",
+                file=sys.stderr,
+            )
+            continue
         try:
             confidence = float(cand.get("confidence", 0.0))
         except (TypeError, ValueError):
@@ -686,7 +700,11 @@ def validate_and_merge(
         added.append(record)
 
     existing.sort(
-        key=lambda item: (str(item.get("date", "")), str(item.get("discoveredAt", ""))),
+        key=lambda item: (
+            str(item.get("date", "")),
+            1 if str(item.get("scope", "pl")).lower() == "pl" else 0,
+            str(item.get("discoveredAt", "")),
+        ),
         reverse=True,
     )
     return added
