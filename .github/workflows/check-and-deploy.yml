@@ -2,10 +2,10 @@ name: Sprawdź wycieki i wdróż stronę
 
 on:
   schedule:
-    # Co 3h w ciągu dnia: 07:00-22:00 CET (zimą) / 08:00-23:00 CEST (latem)
-    - cron: "5 6,9,12,15,18,21 * * *"
-    # Północny refresh og.png bez wołania Gemini (00:05 CET i 00:05 CEST)
-    - cron: "5 22,23 * * *"
+    # Co 3h o mniej obleganych godzinach/minutach: 06:37-21:37 CET (zimą) / 07:37-22:37 CEST (latem)
+    - cron: "37 5,8,11,14,17,20 * * *"
+    # Północny refresh og.png bez wołania Gemini (00:17 CET i 00:17 CEST)
+    - cron: "17 22,23 * * *"
   push:
     branches: ["main"]
     paths:
@@ -41,7 +41,7 @@ jobs:
         run: |
           WARSAW_HOUR=$(TZ=Europe/Warsaw date +%H)
           echo "Warsaw hour: $WARSAW_HOUR"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "5 22,23 * * *" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "17 22,23 * * *" ]; then
             if [ "$WARSAW_HOUR" = "00" ]; then
               echo "run_check=false" >> "$GITHUB_OUTPUT"
               echo "should_deploy=true" >> "$GITHUB_OUTPUT"
