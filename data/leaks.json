@@ -22,6 +22,16 @@
       "sourceUrl": "https://sekurak.pl/ogromny-wyciek-danych-finansowych-ksiegowych-z-faktura-pl-dane-z-kilkunastu-lat/"
     },
     {
+      "id": "2026-12-19-konami",
+      "date": "2026-12-19",
+      "discoveredAt": "2026-12-19T19:45:39+01:00",
+      "entity": "Konami",
+      "summary": "Według doniesień mediów japoński gigant gamingowy Konami ujawnił naruszenie bezpieczeństwa, które objęło dane ponad 2 milionów kont.",
+      "scope": "global",
+      "sourceName": "BleepingComputer",
+      "sourceUrl": "https://www.bleepingcomputer.com/news/security/konami-breach-impacts-up-to-224-million-accounts-dating-back-to-2003/"
+    },
+    {
       "id": "2026-12-18-pepper",
       "date": "2026-12-18",
       "discoveredAt": "2026-12-19T01:02:26+01:00",
@@ -60,6 +70,26 @@
       "scope": "pl",
       "sourceName": "CyberDefence24",
       "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/incydent-w-comarch-bi-point-zagrozone-dane-klientow"
+    },
+    {
+      "id": "2026-12-17-booking-com",
+      "date": "2026-12-17",
+      "discoveredAt": "2026-12-19T19:45:39+01:00",
+      "entity": "Booking.com",
+      "summary": "Według doniesień mediów Booking.com ostrzega przed wyciekiem danych weryfikacji tożsamości u zewnętrznego dostawcy.",
+      "scope": "global",
+      "sourceName": "BleepingComputer",
+      "sourceUrl": "https://www.bleepingcomputer.com/news/security/bookingcom-warns-of-third-party-breach-exposing-id-verification-data/"
+    },
+    {
+      "id": "2026-12-17-redis",
+      "date": "2026-12-17",
+      "discoveredAt": "2026-12-19T19:45:39+01:00",
+      "entity": "Redis",
+      "summary": "Według doniesień mediów platforma Redis poinformowała o incydencie bezpieczeństwa, w wyniku którego uzyskano dostęp do kopii zapasowych baz danych.",
+      "scope": "global",
+      "sourceName": "BleepingComputer",
+      "sourceUrl": "https://www.bleepingcomputer.com/news/security/redis-suffers-security-breach-exposing-customer-database-backups/"
     }
   ],
   "ignored": [
