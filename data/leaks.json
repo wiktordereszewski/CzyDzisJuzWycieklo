@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-19-olx",
+      "date": "2026-12-19",
+      "discoveredAt": "2026-12-19T19:09:21+01:00",
+      "entity": "OLX",
+      "summary": "Według doniesień mediów serwis OLX poinformował o incydencie bezpieczeństwa, w wyniku którego nieuprawniona osoba uzyskała dostęp i pobrała dane osobowe oraz numery NIP użytkowników.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/olx-informuje-o-wycieku-danych-obejmuje-nip-y"
+    },
+    {
       "id": "2026-12-19-faktura-pl",
       "date": "2026-12-19",
       "discoveredAt": "2026-12-19T12:51:15+01:00",
