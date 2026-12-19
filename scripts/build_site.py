@@ -175,9 +175,9 @@ def resolve_base_url(cli_site_url: str, cname_path: Path) -> str:
     return ""
 
 
-def build_sources_html(feeds_path: Path) -> str:
+def build_sources_html(feeds_path: Path) -> tuple[str, int]:
     if not feeds_path.exists():
-        return ""
+        return "", 0
     feeds = json.loads(feeds_path.read_text(encoding="utf-8"))
     parts: list[str] = []
     for item in feeds:
@@ -191,7 +191,7 @@ def build_sources_html(feeds_path: Path) -> str:
             parts.append(f'<a href="{safe_home}" target="_blank" rel="noopener noreferrer">{safe_name}</a>')
         else:
             parts.append(safe_name)
-    return ", ".join(parts)
+    return ", ".join(parts), len(parts)
 
 
 def build(
@@ -249,13 +249,14 @@ def build(
 
     index_path = out_dir / "index.html"
     index_html = index_path.read_text(encoding="utf-8")
-    sources_html = build_sources_html(feeds_path)
+    sources_html, sources_count = build_sources_html(feeds_path)
     replacements = {
         "__OG_TITLE__": html.escape(og_title, quote=True),
         "__OG_DESCRIPTION__": html.escape(og_desc, quote=True),
         "__OG_IMAGE__": html.escape(og_image, quote=True),
         "__OG_URL__": html.escape(og_url, quote=True),
         "__SOURCES_HTML__": sources_html,
+        "__SOURCES_COUNT__": str(sources_count),
     }
     for needle, value in replacements.items():
         index_html = index_html.replace(needle, value)
