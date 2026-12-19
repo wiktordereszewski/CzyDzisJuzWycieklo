@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -175,6 +176,12 @@ def resolve_base_url(cli_site_url: str, cname_path: Path) -> str:
     return ""
 
 
+def file_version_hash(path: Path) -> str:
+    if not path.exists():
+        return "0"
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
 def build_sources_html(feeds_path: Path) -> tuple[str, int]:
     if not feeds_path.exists():
         return "", 0
@@ -250,6 +257,8 @@ def build(
     index_path = out_dir / "index.html"
     index_html = index_path.read_text(encoding="utf-8")
     sources_html, sources_count = build_sources_html(feeds_path)
+    css_version = file_version_hash(out_dir / "styles.css")
+    js_version = file_version_hash(out_dir / "app.js")
     replacements = {
         "__OG_TITLE__": html.escape(og_title, quote=True),
         "__OG_DESCRIPTION__": html.escape(og_desc, quote=True),
@@ -257,6 +266,8 @@ def build(
         "__OG_URL__": html.escape(og_url, quote=True),
         "__SOURCES_HTML__": sources_html,
         "__SOURCES_COUNT__": str(sources_count),
+        "__CSS_VERSION__": css_version,
+        "__JS_VERSION__": js_version,
     }
     for needle, value in replacements.items():
         index_html = index_html.replace(needle, value)

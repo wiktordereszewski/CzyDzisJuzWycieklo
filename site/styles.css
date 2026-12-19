@@ -238,8 +238,8 @@ body {
 
 .sources-summary::before {
   content: "";
-  width: 0.42em;
-  height: 0.42em;
+  width: 0.46em;
+  height: 0.46em;
   flex-shrink: 0;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
