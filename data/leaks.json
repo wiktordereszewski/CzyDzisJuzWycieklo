@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-19-faktura-pl",
+      "date": "2026-12-19",
+      "discoveredAt": "2026-12-19T12:51:15+01:00",
+      "entity": "faktura.pl",
+      "summary": "Według doniesień mediów serwis faktura.pl potwierdził incydent bezpieczeństwa, w wyniku którego nieuprawniona osoba pobrała dokumenty z lat 2008 do 2022.",
+      "scope": "pl",
+      "sourceName": "Sekurak",
+      "sourceUrl": "https://sekurak.pl/ogromny-wyciek-danych-finansowych-ksiegowych-z-faktura-pl-dane-z-kilkunastu-lat/"
+    },
+    {
       "id": "2026-12-18-pepper",
       "date": "2026-12-18",
       "discoveredAt": "2026-12-19T01:02:26+01:00",
