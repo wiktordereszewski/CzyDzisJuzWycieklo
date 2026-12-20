@@ -397,24 +397,65 @@ class TestBuildSite(unittest.TestCase):
             )
             self.assertTrue((out_dir / "og.png").exists())
             self.assertGreater((out_dir / "og.png").stat().st_size, 1000)
+            self.assertTrue((out_dir / "favicon-48.png").exists())
+            self.assertTrue((out_dir / "apple-touch-icon.png").exists())
+            self.assertTrue((out_dir / "robots.txt").exists())
+            self.assertTrue((out_dir / "sitemap.xml").exists())
+            self.assertIn("Sitemap: https://user.github.io/CzyDzisJuzWycieklo/sitemap.xml", (out_dir / "robots.txt").read_text(encoding="utf-8"))
+            self.assertIn("<loc>https://user.github.io/CzyDzisJuzWycieklo/</loc>", (out_dir / "sitemap.xml").read_text(encoding="utf-8"))
             self.assertTrue((out_dir / "data" / "leaks.json").exists())
             saved_status = json.loads((out_dir / "data" / "status.json").read_text(encoding="utf-8"))
             self.assertEqual(saved_status["lastChecked"], "2026-12-19T00:24:32+01:00")
             index_html = (out_dir / "index.html").read_text(encoding="utf-8")
-            self.assertNotIn("__OG_TITLE__", index_html)
-            self.assertNotIn("__SOURCES_HTML__", index_html)
-            self.assertNotIn("__SOURCES_COUNT__", index_html)
-            self.assertNotIn("__CSS_VERSION__", index_html)
-            self.assertNotIn("__JS_VERSION__", index_html)
+            self.assertNotRegex(index_html, r"__[A-Z0-9_]+__")
+            self.assertNotIn("Ładowanie danych", index_html)
             self.assertRegex(index_html, r'styles\.css\?v=[0-9a-f]{8}')
             self.assertRegex(index_html, r'app\.js\?v=[0-9a-f]{8}')
             self.assertNotIn("preview-dock", index_html)
             self.assertNotIn("fonts.googleapis.com", index_html)
+            self.assertIn('data-state="yes"', index_html)
+            self.assertIn('<link rel="canonical" href="https://user.github.io/CzyDzisJuzWycieklo/">', index_html)
+            self.assertIn("application/ld+json", index_html)
+            self.assertIn("Sklep Łódź", index_html)
+            self.assertIn("Ostatnie wycieki (1)", index_html)
             self.assertIn("sources-details", index_html)
             self.assertIn("Monitorowane źródła RSS (15)", index_html)
             self.assertIn("Niebezpiecznik", index_html)
             self.assertIn("https://user.github.io/CzyDzisJuzWycieklo/og.png?v=", index_html)
             self.assertIn("TAK", res["og_title"])
+
+    def test_history_capped_at_ten_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            leaks = [
+                {
+                    "id": f"2026-12-{day:02d}-firma-{day}",
+                    "date": f"2026-12-{day:02d}",
+                    "entity": f"Firma {day}",
+                    "summary": f"Wyciek numer {day}.",
+                    "sourceName": "Sekurak",
+                    "sourceUrl": f"https://sekurak.pl/p/{day}/",
+                }
+                for day in range(1, 16)
+            ]
+            data_path = tmp_path / "leaks.json"
+            data_path.write_text(
+                json.dumps({"monitoringStarted": "2026-12-01", "leaks": leaks, "ignored": []}),
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "dist"
+            build(
+                site_dir=ROOT_DIR / "site",
+                data_path=data_path,
+                out_dir=out_dir,
+                site_url="https://czydzisjuzwycieklo.pl/",
+                today=date(2026, 12, 20),
+            )
+            index_html = (out_dir / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Ostatnie wycieki (10 z 15)", index_html)
+            self.assertEqual(index_html.count("<li>"), 10)
+            self.assertIn("Firma 15", index_html)
+            self.assertNotIn("Firma 5:", index_html)
 
 
 if __name__ == "__main__":

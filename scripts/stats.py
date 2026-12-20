@@ -35,9 +35,54 @@ def plural_days(count: int) -> str:
     return "dzień" if count == 1 else "dni"
 
 
+_PL_WEEKDAYS = (
+    "Poniedziałek",
+    "Wtorek",
+    "Środa",
+    "Czwartek",
+    "Piątek",
+    "Sobota",
+    "Niedziela",
+)
+
+_PL_MONTHS_GEN = (
+    "",
+    "stycznia",
+    "lutego",
+    "marca",
+    "kwietnia",
+    "maja",
+    "czerwca",
+    "lipca",
+    "sierpnia",
+    "września",
+    "października",
+    "listopada",
+    "grudnia",
+)
+
+
 def format_date_pl(iso_date: str) -> str:
     year, month, day = iso_date.split("-")
     return f"{day}.{month}.{year}"
+
+
+def format_date_long_pl(iso_date: str) -> str:
+    dt = date.fromisoformat(iso_date)
+    return f"{_PL_WEEKDAYS[dt.weekday()]}, {dt.day} {_PL_MONTHS_GEN[dt.month]} {dt.year}"
+
+
+def format_timestamp_pl(iso_ts: str | None) -> str | None:
+    if not iso_ts:
+        return None
+    try:
+        raw = iso_ts.strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw).astimezone(TZ)
+        return dt.strftime("%d.%m.%Y, %H:%M")
+    except ValueError:
+        return None
 
 
 def slugify(text: str, max_len: int = 48) -> str:
@@ -153,6 +198,7 @@ def compute_stats(data: dict[str, Any], today: date | None = None) -> dict[str, 
         "leaked_today": leaked_today,
         "today_leaks": today_leaks,
         "latest_leak": latest_leak,
+        "sorted_leaks": sorted_leaks,
         "has_any_leaks": len(sorted_leaks) > 0,
         "days_since": days_since,
         "best_streak": best_streak,

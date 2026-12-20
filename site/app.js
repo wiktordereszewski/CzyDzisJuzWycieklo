@@ -239,8 +239,8 @@
       : "Ostatnio sprawdzono: oczekuje na pierwszy skan";
 
     document.title = stats.leakedToday
-      ? "TAK | Czy dziś już wyciekło?"
-      : `JESZCZE NIE (${stats.daysSince} ${dayWord}) | Czy dziś już wyciekło?`;
+      ? "Czy dziś już wyciekło? TAK (0 dni) | Wycieki danych w Polsce"
+      : `Czy dziś już wyciekło? JESZCZE NIE (${stats.daysSince} ${dayWord}) | Wycieki danych`;
   }
 
   async function fetchJson(path, fallback) {
