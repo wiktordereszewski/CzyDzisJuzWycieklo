@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-20-deichmann-jysk-douglas",
+      "date": "2026-12-20",
+      "discoveredAt": "2026-12-20T17:27:32+01:00",
+      "entity": "Deichmann, JYSK, Douglas",
+      "summary": "Według doniesień mediów trzy sieci handlowe Deichmann, JYSK oraz Douglas poinformowały o naruszeniach danych klientów.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/deichmann-jysk-douglas-trzy-wycieki-i-jedna-lekcja-dla-kazdej-organizacji"
+    },
+    {
       "id": "2026-12-20-nestle",
       "date": "2026-12-20",
       "discoveredAt": "2026-12-20T09:47:53+01:00",
