@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-20-nestle",
+      "date": "2026-12-20",
+      "discoveredAt": "2026-12-20T09:47:53+01:00",
+      "entity": "Nestlé",
+      "summary": "Według doniesień mediów grupa hakerska The Cabal opublikowała katalog danych pracowników firmy Nestlé.",
+      "scope": "global",
+      "sourceName": "Have I Been Pwned",
+      "sourceUrl": "https://haveibeenpwned.com/Breach/Nestle"
+    },
+    {
       "id": "2026-12-19-olx",
       "date": "2026-12-19",
       "discoveredAt": "2026-12-19T19:09:21+01:00",
