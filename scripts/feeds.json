@@ -31,13 +31,6 @@
     "scope": "pl"
   },
   {
-    "name": "Have I Been Pwned",
-    "home": "https://haveibeenpwned.com/",
-    "url": "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches",
-    "scope": "global",
-    "max_items": 10
-  },
-  {
     "name": "BleepingComputer",
     "home": "https://www.bleepingcomputer.com/",
     "url": "https://www.bleepingcomputer.com/feed/",

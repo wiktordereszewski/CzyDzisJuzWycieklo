@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -34,8 +35,10 @@ USER_AGENT = "CzyDzisJuzWyciekloBot/1.0 (+https://github.com/)"
 
 DEFAULT_MODELS = [
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash-lite",
+    "gemini-3.1-flash-lite",
 ]
+
+TRANSIENT_RETRY_DELAYS = (5, 15)
 
 MIN_CONFIDENCE = 0.75
 ENTITY_DEDUP_DAYS = 7
@@ -353,9 +356,11 @@ ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
    - artykuły mówiące wyłącznie o „możliwym wycieku” lub „potencjalnym ryzyku wycieku” bez potwierdzenia eksfiltracji lub dostępu do konkretnych danych,
    - luki bezpieczeństwa (CVE / 0-day) bez potwierdzonego wycieku danych,
    - niepotwierdzone plotki lub samo niesprawdzone twierdzenie grupy ransomware bez potwierdzenia wiarygodnego medium lub ofiary,
-   - stare wycieki oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 3 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
+   - **zestawienia, podsumowania, przekrojówki, analizy zbiorcze, komentarze i artykuły edukacyjne („lekcje”)** omawiające wcześniejsze incydenty (np. „Deichmann, JYSK, Douglas. Trzy wycieki i jedna lekcja”, „Od końca listopada do połowy grudnia...”, „Podsumowanie tygodnia/miesiąca/roku”, „Co łączy wycieki z X, Y i Z”),
+   - stare wycieki, dodanie starszej bazy do wyszukiwarek wycieków (np. Have I Been Pwned: „In [miesiąc] [rok], reports emerged...”) oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 2 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
+   - łączenie kilku niezwiązanych firm w jednym polu `entity` (jeden obiekt w `leaks` = JEDEN konkretny, nowo ujawniony podmiot; NIGDY „Firma A, Firma B, Firma C”),
    - incydenty z listy już zapisanych poniżej.
-4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}).
+4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}). Ustaw `is_new_incident: true` WYŁĄCZNIE jeśli artykuł donosi o świeżo ujawnionym wycieku (a NIE o starych incydentach, podsumowaniu ani archiwalnej bazie).
 5. Jeśli artykuł pochodzi z poniższej listy RSS, podaj jego dokładny numer w `rss_id` (wtedy `source_url` może być puste). Jeśli pochodzi wyłącznie z Google Search, ustaw `rss_id` na null i podaj dokładny `source_url` oraz `source_name`.
 6. Jeśli kilka źródeł opisuje ten sam wyciek, zwróć go RAZ i preferuj polskie źródło (Niebezpiecznik, Zaufana Trzecia Strona, Sekurak, CERT Polska, CyberDefence24).
 7. `summary`: jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków), sformułowane jako relacja z mediów (np. „Według doniesień mediów potwierdzono wyciek...”), bez własnych oskarżeń, bez wykrzykników, bez myślników pauzowych (—).
@@ -371,8 +376,10 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w tym dokładnie formacie (bez dodatkow
 {{
   "leaks": [
     {{
-      "entity": "Krótka nazwa podmiotu (np. Nazwa Firmy)",
+      "entity": "Krótka nazwa jednego podmiotu (np. Nazwa Firmy)",
       "date": "{today.isoformat()}",
+      "freshness_check": "Krótkie uzasadnienie, czy to świeżo ujawniony incydent, czy podsumowanie/stary wyciek.",
+      "is_new_incident": true,
       "pl_relevance": "Krótkie uzasadnienie, dlaczego dotyczy mieszkańców Polski (lub dlaczego nie).",
       "affects_poland": true,
       "summary": "Jedno krótkie, neutralne zdanie po polsku.",
@@ -434,6 +441,29 @@ def _is_model_not_found(exc: Exception) -> bool:
     return "404" in msg or "not_found" in msg or "is not found" in msg
 
 
+def _is_transient_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "503",
+            "500",
+            "502",
+            "504",
+            "429",
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource_exhausted",
+            "deadline_exceeded",
+            "timed out",
+            "timeout",
+            "temporarily",
+            "connection reset",
+        )
+    )
+
+
 def _is_grounding_unavailable(exc: Exception) -> bool:
     msg = str(exc).lower()
     return any(
@@ -451,6 +481,45 @@ def _is_grounding_unavailable(exc: Exception) -> bool:
     )
 
 
+def _is_multi_entity_roundup(entity: str) -> bool:
+    """Detect roundup-style entity lists like 'Deichmann, JYSK, Douglas'."""
+    if entity.count(",") >= 2:
+        return True
+    lower = entity.lower()
+    if "," in entity and (" i " in lower or " oraz " in lower or " & " in lower):
+        return True
+    return False
+
+
+def _generate_with_retries(
+    client: Any,
+    model_name: str,
+    prompt: str,
+    cfg: Any,
+    retry_delays: tuple[int, ...] = TRANSIENT_RETRY_DELAYS,
+    sleep_fn: Any = time.sleep,
+) -> Any:
+    total_attempts = 1 + len(retry_delays)
+    for attempt in range(total_attempts):
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=cfg,
+            )
+        except Exception as exc:
+            if _is_transient_error(exc) and attempt < len(retry_delays):
+                delay = retry_delays[attempt]
+                print(
+                    f"[warn] Transient Gemini error on {model_name} "
+                    f"(attempt {attempt + 1}/{total_attempts}): {exc}; retrying in {delay}s.",
+                    file=sys.stderr,
+                )
+                sleep_fn(delay)
+                continue
+            raise
+
+
 def call_gemini(
     api_key: str,
     models: list[str],
@@ -458,12 +527,16 @@ def call_gemini(
     feed_items: list[FeedItem],
     recent_leaks: list[dict[str, Any]],
     grounding_mode: str,
+    client: Any = None,
+    retry_delays: tuple[int, ...] = TRANSIENT_RETRY_DELAYS,
+    sleep_fn: Any = time.sleep,
 ) -> tuple[dict[str, Any], list[tuple[str, str]], str, str]:
-    """Call Gemini API and return (payload, grounding_chunks, model_used, search_mode)."""
+    """Call Gemini API with retries and model fallback."""
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key)
+    if client is None:
+        client = genai.Client(api_key=api_key)
     try_grounding = grounding_mode in ("auto", "on")
     last_error: Exception | None = None
 
@@ -475,10 +548,8 @@ def call_gemini(
                 temperature=0.0,
             )
             try:
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=cfg,
+                resp = _generate_with_retries(
+                    client, model_name, prompt, cfg, retry_delays=retry_delays, sleep_fn=sleep_fn
                 )
                 return (
                     extract_json_payload(resp.text or ""),
@@ -496,6 +567,12 @@ def call_gemini(
                         f"[warn] Search grounding unavailable on {model_name} ({exc}); falling back to RSS-only.",
                         file=sys.stderr,
                     )
+                elif _is_transient_error(exc):
+                    print(
+                        f"[warn] Model {model_name} transiently overloaded ({exc}); trying next model.",
+                        file=sys.stderr,
+                    )
+                    continue
                 else:
                     raise
 
@@ -509,16 +586,20 @@ def call_gemini(
             response_mime_type="application/json",
         )
         try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=cfg,
+            resp = _generate_with_retries(
+                client, model_name, prompt, cfg, retry_delays=retry_delays, sleep_fn=sleep_fn
             )
             return extract_json_payload(resp.text or ""), [], model_name, "rss-only"
         except Exception as exc:
             last_error = exc
             if _is_model_not_found(exc):
                 print(f"[warn] Model {model_name} unavailable, trying next.", file=sys.stderr)
+                continue
+            if _is_transient_error(exc):
+                print(
+                    f"[warn] Model {model_name} transiently overloaded ({exc}); trying next model.",
+                    file=sys.stderr,
+                )
                 continue
             raise
 
@@ -596,6 +677,12 @@ def validate_and_merge(
             continue
         if cand.get("confirmed") is not True:
             continue
+        if "is_new_incident" in cand and cand.get("is_new_incident") is not True:
+            print(
+                f"[skip] Not a fresh incident: {cand.get('entity')} ({cand.get('freshness_check', '')})",
+                file=sys.stderr,
+            )
+            continue
         if "affects_poland" in cand and cand.get("affects_poland") is not True:
             print(
                 f"[skip] Not relevant to Poland: {cand.get('entity')} ({cand.get('pl_relevance', '')})",
@@ -614,6 +701,9 @@ def validate_and_merge(
         raw_date = str(cand.get("date") or "").strip()
         scope = "global" if str(cand.get("scope") or "").lower() == "global" else "pl"
         if not entity or not summary:
+            continue
+        if _is_multi_entity_roundup(entity):
+            print(f"[skip] Multi-entity roundup rejected: {entity}", file=sys.stderr)
             continue
 
         try:
@@ -731,6 +821,11 @@ def main() -> int:
     )
     parser.add_argument("--dry-run", action="store_true", help="Do not modify data/leaks.json.")
     parser.add_argument("--dry-run-rss", action="store_true", help="Only fetch/parse RSS feeds, skip Gemini.")
+    parser.add_argument(
+        "--soft-fail-transient",
+        action="store_true",
+        help="Exit 0 with skip_deploy=true if all Gemini models fail transiently (503/429).",
+    )
     args = parser.parse_args()
 
     now = now_warsaw()
@@ -762,14 +857,25 @@ def main() -> int:
     models = [env_model] + [m for m in DEFAULT_MODELS if m != env_model] if env_model else list(DEFAULT_MODELS)
 
     recent_leaks = data.get("leaks", [])[:15]
-    payload, grounding_chunks, model_used, search_mode = call_gemini(
-        api_key=api_key,
-        models=models,
-        today=today,
-        feed_items=feed_items,
-        recent_leaks=recent_leaks,
-        grounding_mode=args.grounding,
-    )
+    try:
+        payload, grounding_chunks, model_used, search_mode = call_gemini(
+            api_key=api_key,
+            models=models,
+            today=today,
+            feed_items=feed_items,
+            recent_leaks=recent_leaks,
+            grounding_mode=args.grounding,
+        )
+    except Exception as exc:
+        if args.soft_fail_transient and _is_transient_error(exc):
+            print(
+                f"[warn] All Gemini models transiently unavailable ({exc}); skipping this scheduled scan.",
+                file=sys.stderr,
+            )
+            write_github_output("changed", "false")
+            write_github_output("skip_deploy", "true")
+            return 0
+        raise
 
     candidates = payload.get("leaks") if isinstance(payload.get("leaks"), list) else []
     added = validate_and_merge(data, candidates, feed_items, grounding_chunks, now)
@@ -798,6 +904,7 @@ def main() -> int:
         args.status_out.write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     write_github_output("changed", "true" if changed else "false")
+    write_github_output("skip_deploy", "false")
     write_github_output("added_count", str(len(added)))
     return 0
 

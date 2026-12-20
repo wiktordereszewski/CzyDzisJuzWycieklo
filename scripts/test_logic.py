@@ -16,6 +16,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 from build_site import build  # noqa: E402
 from check_leaks import (  # noqa: E402
     FeedItem,
+    call_gemini,
     extract_json_payload,
     parse_feed_xml,
     validate_and_merge,
@@ -253,6 +254,32 @@ class TestCheckLeaks(unittest.TestCase):
                 "confidence": 0.99,
                 "rss_id": 2,
             },
+            # Old incident / retrospective summary rejected via is_new_incident
+            {
+                "entity": "Nestlé",
+                "date": "2026-12-19",
+                "freshness_check": "Stary wyciek dodany z opóźnieniem do wyszukiwarki.",
+                "is_new_incident": False,
+                "pl_relevance": "Globalna korporacja.",
+                "affects_poland": True,
+                "summary": "Stary wyciek.",
+                "scope": "global",
+                "confirmed": True,
+                "confidence": 0.95,
+                "rss_id": 2,
+            },
+            # Multi-entity roundup article rejected deterministically
+            {
+                "entity": "Deichmann, JYSK, Douglas",
+                "date": "2026-12-19",
+                "is_new_incident": True,
+                "affects_poland": True,
+                "summary": "Trzy sieci handlowe poinformowały wcześniej o naruszeniach.",
+                "scope": "pl",
+                "confirmed": True,
+                "confidence": 0.95,
+                "rss_id": 2,
+            },
             # Valid via grounding URL
             {
                 "entity": "Beta",
@@ -271,6 +298,61 @@ class TestCheckLeaks(unittest.TestCase):
         self.assertEqual([x["entity"] for x in added], ["Alfa Sp. z o.o.", "Beta"])
         self.assertEqual(added[0]["sourceUrl"], "https://niebezpiecznik.pl/post/alfa/?utm_source=rss")
         self.assertEqual(len(data["leaks"]), 2)
+
+    def test_call_gemini_retries_and_model_fallback_on_503(self) -> None:
+        calls: list[str] = []
+
+        class FakeResp:
+            text = '{"leaks": []}'
+
+        class FakeModels:
+            def generate_content(self, model: str, contents: str, config: object) -> FakeResp:
+                calls.append(model)
+                if model == "gemini-3.5-flash-lite":
+                    raise RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+                if len(calls) == 4:
+                    raise RuntimeError("503 UNAVAILABLE. Temporary overload.")
+                return FakeResp()
+
+        class FakeClient:
+            models = FakeModels()
+
+        item = FeedItem(
+            index=1,
+            title="Test",
+            url="https://sekurak.pl/test/",
+            summary="Test",
+            published_at=datetime(2026, 12, 20, 12, 0, tzinfo=TZ),
+            source_name="Sekurak",
+            scope="pl",
+        )
+        sleeps: list[int] = []
+        payload, chunks, model_used, mode = call_gemini(
+            api_key="dummy",
+            models=["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+            today=date(2026, 12, 20),
+            feed_items=[item],
+            recent_leaks=[],
+            grounding_mode="off",
+            client=FakeClient(),
+            retry_delays=(1, 2),
+            sleep_fn=sleeps.append,
+        )
+        self.assertEqual(payload, {"leaks": []})
+        self.assertEqual(chunks, [])
+        self.assertEqual(model_used, "gemini-3.1-flash-lite")
+        self.assertEqual(mode, "rss-only")
+        self.assertEqual(
+            calls,
+            [
+                "gemini-3.5-flash-lite",
+                "gemini-3.5-flash-lite",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-3.1-flash-lite",
+            ],
+        )
+        self.assertEqual(sleeps, [1, 2, 1])
 
 
 class TestBuildSite(unittest.TestCase):
@@ -329,7 +411,7 @@ class TestBuildSite(unittest.TestCase):
             self.assertNotIn("preview-dock", index_html)
             self.assertNotIn("fonts.googleapis.com", index_html)
             self.assertIn("sources-details", index_html)
-            self.assertIn("Monitorowane źródła RSS (16)", index_html)
+            self.assertIn("Monitorowane źródła RSS (15)", index_html)
             self.assertIn("Niebezpiecznik", index_html)
             self.assertIn("https://user.github.io/CzyDzisJuzWycieklo/og.png?v=", index_html)
             self.assertIn("TAK", res["og_title"])
