@@ -17,6 +17,7 @@ from build_site import build  # noqa: E402
 from check_leaks import (  # noqa: E402
     FeedItem,
     call_gemini,
+    extract_article_text,
     extract_json_payload,
     parse_feed_xml,
     validate_and_merge,
@@ -353,6 +354,110 @@ class TestCheckLeaks(unittest.TestCase):
             ],
         )
         self.assertEqual(sleeps, [1, 2, 1])
+
+    def test_extract_article_text_strips_chrome(self) -> None:
+        sample_html = """
+        <html><body>
+          <nav><p>Menu główne i promocje sklepowe dla wszystkich czytelników.</p></nav>
+          <article>
+            <h1>Rolex zhakowany</h1>
+            <p>Szwajcarski producent zegarków Rolex potwierdził incydent bezpieczeństwa danych.</p>
+            <p>Rzeczniczka firmy przekazała, że incydent miał miejsce na początku grudnia 2026 roku.</p>
+            <script>console.log("ignore me");</script>
+          </article>
+          <footer><p>Polityka prywatności i cookies dla całego portalu informacyjnego.</p></footer>
+        </body></html>
+        """
+        text = extract_article_text(sample_html)
+        self.assertIn("Rolex potwierdził", text)
+        self.assertIn("na początku grudnia 2026", text)
+        self.assertNotIn("Menu główne", text)
+        self.assertNotIn("console.log", text)
+        self.assertNotIn("Polityka prywatności", text)
+
+    def test_stage2_article_verifier_rejects_old_and_refines_valid(self) -> None:
+        now = datetime(2026, 12, 21, 10, 0, tzinfo=TZ)
+        data = {"monitoringStarted": "2026-12-17", "leaks": [], "ignored": []}
+        feed_items = [
+            FeedItem(
+                index=1,
+                title="Rolex zhakowany. Wyciekły dane klientów",
+                url="https://cyberdefence24.pl/rolex",
+                summary="Rolex padł ofiarą ataku.",
+                published_at=datetime(2026, 12, 21, 6, 49, tzinfo=TZ),
+                source_name="CyberDefence24",
+                scope="pl",
+            ),
+            FeedItem(
+                index=2,
+                title="Wyciek w DużySklep",
+                url="https://sekurak.pl/duzysklep",
+                summary="Potwierdzono wyciek danych.",
+                published_at=datetime(2026, 12, 21, 8, 0, tzinfo=TZ),
+                source_name="Sekurak",
+                scope="pl",
+            ),
+        ]
+        candidates = [
+            {
+                "entity": "Rolex",
+                "date": "2026-12-21",
+                "is_new_incident": True,
+                "affects_poland": True,
+                "summary": "Zajawka z RSS.",
+                "scope": "global",
+                "confirmed": True,
+                "confidence": 0.9,
+                "rss_id": 1,
+            },
+            {
+                "entity": "DużySklep",
+                "date": "2026-12-21",
+                "is_new_incident": True,
+                "affects_poland": True,
+                "summary": "Zajawka z RSS.",
+                "scope": "pl",
+                "confirmed": True,
+                "confidence": 0.95,
+                "rss_id": 2,
+            },
+        ]
+
+        def fake_verifier(**kwargs: str) -> dict[str, object]:
+            if kwargs["entity"] == "Rolex":
+                return {
+                    "freshness_reason": "Ujawniono 18 grudnia, ponad 2 dni temu.",
+                    "is_fresh_disclosure": False,
+                    "confirmed_data_leak": True,
+                    "affects_poland": False,
+                    "approve": False,
+                    "disclosure_date": "2026-12-18",
+                }
+            return {
+                "freshness_reason": "Ujawniono wczoraj wieczorem.",
+                "is_fresh_disclosure": True,
+                "confirmed_data_leak": True,
+                "affects_poland": True,
+                "approve": True,
+                "scope": "pl",
+                "disclosure_date": "2026-12-20",
+                "summary": "Według doniesień mediów DużySklep potwierdził wyciek 50 tys. adresów e-mail.",
+            }
+
+        added = validate_and_merge(
+            data,
+            candidates,
+            feed_items,
+            [],
+            now,
+            resolve_redirects=False,
+            article_verifier=fake_verifier,
+        )
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added[0]["entity"], "DużySklep")
+        self.assertEqual(added[0]["date"], "2026-12-20")
+        self.assertEqual(added[0]["id"], "2026-12-20-duzysklep")
+        self.assertIn("50 tys. adresów e-mail", added[0]["summary"])
 
 
 class TestBuildSite(unittest.TestCase):

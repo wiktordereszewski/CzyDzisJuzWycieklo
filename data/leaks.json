@@ -2,16 +2,6 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
-      "id": "2026-12-21-rolex",
-      "date": "2026-12-21",
-      "discoveredAt": "2026-12-21T09:46:07+01:00",
-      "entity": "Rolex",
-      "summary": "Według doniesień mediów szwajcarski producent zegarków Rolex padł ofiarą cyberataku, w wyniku którego doszło do wycieku danych klientów.",
-      "scope": "global",
-      "sourceName": "CyberDefence24",
-      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/rolex-zhakowany-wyciekly-dane-klientow"
-    },
-    {
       "id": "2026-12-19-olx",
       "date": "2026-12-19",
       "discoveredAt": "2026-12-19T19:09:21+01:00",
@@ -103,6 +93,8 @@
     }
   ],
   "ignored": [
+    "2026-12-21-rolex",
+    "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/rolex-zhakowany-wyciekly-dane-klientow",
     "2026-12-20-deichmann-jysk-douglas",
     "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/deichmann-jysk-douglas-trzy-wycieki-i-jedna-lekcja-dla-kazdej-organizacji",
     "2026-12-20-nestle",

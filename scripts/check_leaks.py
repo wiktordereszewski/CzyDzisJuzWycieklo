@@ -44,6 +44,8 @@ MIN_CONFIDENCE = 0.75
 ENTITY_DEDUP_DAYS = 7
 MAX_ITEM_SUMMARY_CHARS = 360
 MAX_PROMPT_ITEMS = 100
+MAX_ARTICLE_CHARS = 4000
+MIN_ARTICLE_CHARS = 180
 
 # Substrings (lowercase) used only for general tech/business/news feeds with filter_keywords=true.
 PREFILTER_KEYWORDS = (
@@ -292,6 +294,79 @@ def resolve_redirect(url: str, timeout: int = 6) -> str:
     return url
 
 
+def extract_article_text(raw_html: str, max_chars: int = MAX_ARTICLE_CHARS) -> str:
+    """Extract clean article paragraphs from raw HTML for Stage-2 fact-checking."""
+    if not raw_html:
+        return ""
+    cleaned = re.sub(r"<!--.*?-->", " ", raw_html, flags=re.S)
+    cleaned = re.sub(
+        r"<(script|style|noscript|svg|form|nav|header|footer|aside|iframe)\b[^>]*>.*?</\1>",
+        " ",
+        cleaned,
+        flags=re.S | re.I,
+    )
+
+    def _collect_blocks(fragment: str) -> list[str]:
+        blocks: list[str] = []
+        seen: set[str] = set()
+        for match in re.findall(r"<(?:h[1-3]|p|li)\b[^>]*>(.*?)</(?:h[1-3]|p|li)>", fragment, flags=re.S | re.I):
+            text = strip_html(match)
+            if len(text) < 30:
+                continue
+            low = text.lower()
+            if low in seen:
+                continue
+            seen.add(low)
+            blocks.append(text)
+        return blocks
+
+    # Prefer <article>, then <main>, then full document body.
+    chosen_blocks: list[str] = []
+    for tag in ("article", "main"):
+        m = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", cleaned, flags=re.S | re.I)
+        if m:
+            candidate_blocks = _collect_blocks(m.group(1))
+            if sum(len(b) for b in candidate_blocks) >= MIN_ARTICLE_CHARS:
+                chosen_blocks = candidate_blocks
+                break
+    if not chosen_blocks:
+        chosen_blocks = _collect_blocks(cleaned)
+
+    out_parts: list[str] = []
+    total = 0
+    for block in chosen_blocks:
+        if total + len(block) + 1 > max_chars:
+            remaining = max_chars - total
+            if remaining > 80:
+                out_parts.append(block[:remaining].rstrip())
+            break
+        out_parts.append(block)
+        total += len(block) + 1
+    return "\n".join(out_parts).strip()
+
+
+def fetch_article_text(url: str, max_chars: int = MAX_ARTICLE_CHARS, timeout: int = 10) -> str:
+    """Download a candidate article URL and return extracted plain text (or '' on failure)."""
+    if not url or urlparse(url).scheme not in ("http", "https"):
+        return ""
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": f"Mozilla/5.0 (compatible; {USER_AGENT})",
+                "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw_bytes = resp.read(500_000)
+        raw_html = raw_bytes.decode("utf-8", errors="replace")
+        return extract_article_text(raw_html, max_chars=max_chars)
+    except Exception as exc:
+        print(f"[warn] Article fetch failed ({url}): {exc}", file=sys.stderr)
+        return ""
+
+
 def build_prompt(
     today: date,
     feed_items: list[FeedItem],
@@ -349,7 +424,8 @@ ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
      * zagraniczne urzędy rządowe i skarbowe (np. brytyjski HMRC, amerykański IRS),
      * zagraniczne sieci medyczne, laboratoria, szpitale i ubezpieczyciele (np. Quest Diagnostics w USA, NHS w UK),
      * zagraniczni operatorzy telekomunikacyjni, linie lokalne i sieci sklepów niedziałające w Polsce,
-     * zagraniczne banki, fintechy i aplikacje działające głównie w jednym obcym kraju (np. francuskie Linxo, nawet jeśli właścicielem jest bank obecny w Polsce).
+     * zagraniczne banki, fintechy i aplikacje działające głównie w jednym obcym kraju (np. francuskie Linxo, nawet jeśli właścicielem jest bank obecny w Polsce),
+     * zagraniczne marki luksusowe i niszowe bez masowej bazy użytkowników/kont konsumenckich w Polsce (np. szwajcarski Rolex — brak masowej sprzedaży online, garstka klientów w Polsce).
 3. ODRZUCAJ:
    - same ataki DDoS, awarie techniczne, phishing/scam (np. fałszywe SMS-y podszywające się pod InPost/bank),
    - same włamania lub „nieuprawniony dostęp do infrastruktury/systemów”, jeśli źródło nie potwierdza, że doszło do wycieku/kradzieży/ujawnienia danych,
@@ -357,7 +433,7 @@ ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
    - luki bezpieczeństwa (CVE / 0-day) bez potwierdzonego wycieku danych,
    - niepotwierdzone plotki lub samo niesprawdzone twierdzenie grupy ransomware bez potwierdzenia wiarygodnego medium lub ofiary,
    - **zestawienia, podsumowania, przekrojówki, analizy zbiorcze, komentarze i artykuły edukacyjne („lekcje”)** omawiające wcześniejsze incydenty (np. „Deichmann, JYSK, Douglas. Trzy wycieki i jedna lekcja”, „Od końca listopada do połowy grudnia...”, „Podsumowanie tygodnia/miesiąca/roku”, „Co łączy wycieki z X, Y i Z”),
-   - stare wycieki, dodanie starszej bazy do wyszukiwarek wycieków (np. Have I Been Pwned: „In [miesiąc] [rok], reports emerged...”) oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 2 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
+   - stare wycieki, opóźnione polskie przedruki zagranicznych incydentów ujawnionych wcześniej niż 2 dni temu, dodanie starszej bazy do wyszukiwarek wycieków (np. Have I Been Pwned: „In [miesiąc] [rok], reports emerged...”) oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 2 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
    - łączenie kilku niezwiązanych firm w jednym polu `entity` (jeden obiekt w `leaks` = JEDEN konkretny, nowo ujawniony podmiot; NIGDY „Firma A, Firma B, Firma C”),
    - incydenty z listy już zapisanych poniżej.
 4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}). Ustaw `is_new_incident: true` WYŁĄCZNIE jeśli artykuł donosi o świeżo ujawnionym wycieku (a NIE o starych incydentach, podsumowaniu ani archiwalnej bazie).
@@ -608,6 +684,114 @@ def call_gemini(
     return {"leaks": []}, [], "", "none"
 
 
+def build_article_verify_prompt(
+    today: date,
+    entity: str,
+    scope: str,
+    source_name: str,
+    proposed_date: str,
+    article_text: str,
+) -> str:
+    yesterday = (today - timedelta(days=1)).isoformat()
+    two_days_ago = (today - timedelta(days=2)).isoformat()
+    return f"""Jesteś bardzo rygorystycznym fact-checkerem strony „Czy dziś już wyciekło?” w Polsce.
+Dzisiejsza data (Europe/Warsaw): {today.isoformat()} (wczoraj: {yesterday}, przedwczoraj: {two_days_ago}).
+
+Kandydat wykryty wstępnie z nagłówka RSS:
+- Podmiot: {entity}
+- Wstępny zakres: {scope}
+- Źródło: {source_name}
+- Wstępna data: {proposed_date}
+
+Przeczytaj uważnie poniższą PEŁNĄ TREŚĆ ARTYKUŁU i zdecyduj, czy incydent NAPRAWDĘ kwalifikuje się do publikacji:
+
+PEŁNA TREŚĆ ARTYKUŁU:
+{article_text}
+
+KRYTERIA FACT-CHECKU (WSZYSTKIE MUSZĄ BYĆ SPEŁNIONE):
+1. ŚWIEŻOŚĆ UJAWNIENIA (`is_fresh_disclosure`):
+   - Czy wyciek został po raz pierwszy publicznie ujawniony w mediach lub przez poszkodowaną firmę w dniach {two_days_ago}, {yesterday} lub {today.isoformat()}?
+   - Uwaga: odróżniaj datę technicznego włamania (często kilka dni/tygodni wcześniej) od daty UJAWNIENIA, ALE jeśli z artykułu wynika, że sprawa była już publicznie opisywana lub firma rozesłała maile do ofiar wcześniej niż 2 dni temu (np. w zeszłym tygodniu, w piątek sprzed 3+ dni, w zeszłym miesiącu, albo artykuł jest opóźnionym polskim przedrukiem starszego zagranicznego newsa / podsumowaniem kilku wcześniejszych wycieków / artykułem o karze lub kulisach starego incydentu) -> ustaw `is_fresh_disclosure: false` i `approve: false`!
+   - W polu `disclosure_date` podaj dokładną datę YYYY-MM-DD pierwszego ujawnienia wynikającą z treści (jeśli wczoraj, wpisz {yesterday} zamiast {today.isoformat()}!).
+2. POTWIERDZENIE WYCIEKU (`confirmed_data_leak`):
+   - Czy treść artykułu (nie tylko sensacyjny nagłówek!) potwierdza faktyczny wyciek / kradzież / nieuprawnione pobranie danych?
+   - Jeśli w treści stoi „firma bada czy doszło do wycieku”, „brak potwierdzenia wypływu danych”, „tylko awaria/DDoS/phishing” -> `confirmed_data_leak: false` i `approve: false`.
+3. TEST POLSKI (`affects_poland`):
+   - TAK (`scope: "pl"`): polska firma, sklep, urząd, serwis, szkoła, szpital lub instytucja działająca w Polsce.
+   - TAK (`scope: "global"`): WYŁĄCZNIE globalny serwis masowo używany przez dziesiątki tysięcy zwykłych Polaków (np. Booking.com, Spotify, Steam, Konami, Facebook, Discord, PayPal, Revolut, Google, Microsoft, Apple, GitHub, Deloitte).
+   - NIE (`affects_poland: false`, `approve: false`): zagraniczne urzędy/szpitale/telekomy/banki lokalne ORAZ zagraniczne marki luksusowe i niszowe (np. Rolex — brak masowych kont konsumenckich w Polsce).
+4. PODSUMOWANIE (`summary`):
+   - Jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków) oparte na przeczytanej treści artykułu (np. „Według doniesień mediów...”), bez wykrzykników i bez pauz (—).
+
+Zwróć WYŁĄCZNIE poprawny obiekt JSON:
+{{
+  "freshness_reason": "Krótkie uzasadnienie daty ujawnienia na podstawie treści artykułu.",
+  "is_fresh_disclosure": true,
+  "confirmed_reason": "Czy treść potwierdza faktyczny wyciek danych.",
+  "confirmed_data_leak": true,
+  "poland_reason": "Dlaczego dotyczy (lub nie dotyczy) wielu mieszkańców Polski.",
+  "affects_poland": true,
+  "approve": true,
+  "scope": "pl",
+  "disclosure_date": "{today.isoformat()}",
+  "summary": "Jedno krótkie, neutralne zdanie po polsku."
+}}
+"""
+
+
+def verify_candidate_with_article(
+    api_key: str,
+    models: list[str],
+    today: date,
+    entity: str,
+    scope: str,
+    source_name: str,
+    proposed_date: str,
+    article_text: str,
+    client: Any = None,
+    retry_delays: tuple[int, ...] = TRANSIENT_RETRY_DELAYS,
+    sleep_fn: Any = time.sleep,
+) -> dict[str, Any]:
+    """Run Stage-2 Gemini fact-check against the full fetched article body."""
+    from google import genai
+    from google.genai import types
+
+    if client is None:
+        client = genai.Client(api_key=api_key)
+
+    prompt = build_article_verify_prompt(
+        today=today,
+        entity=entity,
+        scope=scope,
+        source_name=source_name,
+        proposed_date=proposed_date,
+        article_text=article_text,
+    )
+    cfg = types.GenerateContentConfig(
+        temperature=0.0,
+        response_mime_type="application/json",
+    )
+    last_error: Exception | None = None
+    for model_name in models:
+        try:
+            resp = _generate_with_retries(
+                client, model_name, prompt, cfg, retry_delays=retry_delays, sleep_fn=sleep_fn
+            )
+            return extract_json_payload(resp.text or "")
+        except Exception as exc:
+            last_error = exc
+            if _is_model_not_found(exc) or _is_transient_error(exc):
+                print(
+                    f"[warn] Article verify failed on {model_name} ({exc}); trying next model.",
+                    file=sys.stderr,
+                )
+                continue
+            raise
+    if last_error is not None:
+        raise last_error
+    return {}
+
+
 def validate_and_merge(
     data: dict[str, Any],
     candidates: list[dict[str, Any]],
@@ -615,6 +799,7 @@ def validate_and_merge(
     grounding_chunks: list[tuple[str, str]],
     now: datetime,
     resolve_redirects: bool = True,
+    article_verifier: Any = None,
 ) -> list[dict[str, Any]]:
     """Verify candidate leaks against fetched RSS items or grounding URLs, then deduplicate."""
     today = today_warsaw(now)
@@ -774,6 +959,68 @@ def validate_and_merge(
             print(f"[skip] Duplicate candidate: {leak_id}", file=sys.stderr)
             continue
 
+        # Stage-2 fact-check: fetch & read the full article body for brand-new candidates.
+        if article_verifier is not None:
+            verdict = article_verifier(
+                entity=entity,
+                scope=scope,
+                source_name=verified_source,
+                source_url=verified_url,
+                proposed_date=leak_date_iso,
+            )
+            if isinstance(verdict, dict) and verdict:
+                approved = (
+                    verdict.get("approve") is True
+                    and verdict.get("is_fresh_disclosure") is not False
+                    and verdict.get("confirmed_data_leak") is not False
+                    and verdict.get("affects_poland") is not False
+                )
+                if not approved:
+                    reason = (
+                        verdict.get("freshness_reason")
+                        or verdict.get("poland_reason")
+                        or verdict.get("confirmed_reason")
+                        or "rejected by article check"
+                    )
+                    print(f"[skip] Article fact-check rejected {entity}: {reason}", file=sys.stderr)
+                    continue
+
+                disc_raw = str(verdict.get("disclosure_date") or "").strip()
+                if disc_raw:
+                    try:
+                        disc_dt = date.fromisoformat(disc_raw)
+                    except ValueError:
+                        disc_dt = None
+                    if disc_dt is not None:
+                        if disc_dt < earliest_allowed:
+                            print(
+                                f"[skip] Article fact-check found older disclosure date ({disc_raw}) for {entity}",
+                                file=sys.stderr,
+                            )
+                            continue
+                        if disc_dt <= today:
+                            leak_dt = disc_dt
+                            leak_date_iso = leak_dt.isoformat()
+                            leak_id = f"{leak_date_iso}-{slugify(entity)}"
+                            if (
+                                leak_id.lower() in ignored_tokens
+                                or leak_id.lower() in existing_ids
+                                or is_duplicate_entity(entity_norm, leak_dt)
+                            ):
+                                print(f"[skip] Post-verify duplicate/ignored: {leak_id}", file=sys.stderr)
+                                continue
+
+                if str(verdict.get("scope") or "").lower() in ("pl", "global"):
+                    scope = str(verdict["scope"]).lower()
+
+                refined_summary = str(verdict.get("summary") or "").strip()
+                if refined_summary:
+                    refined_summary = refined_summary.replace("—", "-").replace("–", "-")
+                    refined_summary = re.sub(r"\s+", " ", refined_summary).strip()
+                    if len(refined_summary) > 220:
+                        refined_summary = refined_summary[:217].rstrip(" ,;.") + "..."
+                    summary = refined_summary
+
         record = {
             "id": leak_id,
             "date": leak_date_iso,
@@ -825,6 +1072,11 @@ def main() -> int:
         "--soft-fail-transient",
         action="store_true",
         help="Exit 0 with skip_deploy=true if all Gemini models fail transiently (503/429).",
+    )
+    parser.add_argument(
+        "--skip-article-verify",
+        action="store_true",
+        help="Skip Stage-2 full article fetch and fact-check pass.",
     )
     args = parser.parse_args()
 
@@ -878,7 +1130,56 @@ def main() -> int:
         raise
 
     candidates = payload.get("leaks") if isinstance(payload.get("leaks"), list) else []
-    added = validate_and_merge(data, candidates, feed_items, grounding_chunks, now)
+
+    def _verify_article(
+        *,
+        entity: str,
+        scope: str,
+        source_name: str,
+        source_url: str,
+        proposed_date: str,
+    ) -> dict[str, Any]:
+        article_text = fetch_article_text(source_url)
+        if len(article_text) < MIN_ARTICLE_CHARS:
+            print(
+                f"[warn] Article text too short/unavailable for {entity} ({len(article_text)} chars); "
+                "keeping Stage-1 verdict.",
+                file=sys.stderr,
+            )
+            return {}
+        try:
+            verdict = verify_candidate_with_article(
+                api_key=api_key,
+                models=models,
+                today=today,
+                entity=entity,
+                scope=scope,
+                source_name=source_name,
+                proposed_date=proposed_date,
+                article_text=article_text,
+            )
+            print(
+                f"[info] Article check for {entity}: approve={verdict.get('approve')} "
+                f"fresh={verdict.get('is_fresh_disclosure')} date={verdict.get('disclosure_date')} "
+                f"pl={verdict.get('affects_poland')}"
+            )
+            return verdict
+        except Exception as exc:
+            print(
+                f"[warn] Article fact-check error for {entity} ({exc}); keeping Stage-1 verdict.",
+                file=sys.stderr,
+            )
+            return {}
+
+    verifier = None if args.skip_article_verify else _verify_article
+    added = validate_and_merge(
+        data,
+        candidates,
+        feed_items,
+        grounding_chunks,
+        now,
+        article_verifier=verifier,
+    )
     print(
         f"[info] Model={model_used} mode={search_mode} grounding_chunks={len(grounding_chunks)} "
         f"candidates={len(candidates)} added={len(added)}"

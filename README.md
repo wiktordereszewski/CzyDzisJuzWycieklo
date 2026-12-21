@@ -8,6 +8,7 @@ Minimalistyczna, samoobsługowa strona sprawdzająca, czy dziś potwierdzono now
 
 1. **GitHub Actions** uruchamia skan co 2 godziny w ciągu dnia (plus nocny refresh ok. 00:13 CET / 01:13 CEST bez wywoływania LLM, żeby odświeżyć kafelek `og.png` po północy).
 2. `scripts/check_leaks.py` pobiera wpisy z ostatnich 48 godzin z 15 bezpośrednich kanałów RSS (`scripts/feeds.json`: polskie i zagraniczne portale security oraz duże polskie serwisy tech/biznes/news z lokalnym pre-filtrem słów kluczowych) i przekazuje je do **Gemini API** (`gemini-3.5-flash-lite` z automatycznym retry i fallbackiem na `gemini-3.1-flash-lite`).
+   - Każdy nowy kandydat wykryty z RSS przechodzi dodatkowo **2. etap weryfikacji (fact-check pełnej treści artykułu)** — skrypt pobiera artykuł i sprawdza datę faktycznego ujawnienia, potwierdzenie wycieku w treści oraz wpływ na użytkowników w Polsce.
    - Do historii trafiają wyłącznie **potwierdzone, świeże** wycieki danych (bez plotek, DDoS-ów, podsumowań starych incydentów, czystych awarii czy samych podatności CVE) ze **zweryfikowanym linkiem** z pobranych RSS-ów.
 3. `data/leaks.json` jest commitowany do `main` **tylko wtedy**, gdy pojawi się nowy wyciek.
 4. `scripts/build_site.py` buduje statyczną stronę (`site/`), wstrzykuje aktualną listę źródeł z `scripts/feeds.json`, generuje dynamiczny obrazek `og.png` (`1200x630`), wersjonuje `styles.css`/`app.js` hashem i publikuje całość na **GitHub Pages**.
