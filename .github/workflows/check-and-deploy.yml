@@ -20,6 +20,10 @@ on:
         description: "Pomiń skanowanie (tylko przebuduj i wdróż stronę)"
         type: boolean
         default: false
+      rescan_all:
+        description: "Przeskanuj ponownie wszystkie artykuły z ostatnich 48h (zignoruj cache URL)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -86,11 +90,18 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           SEARCH_GROUNDING: ${{ vars.SEARCH_GROUNDING || 'off' }}
         run: |
-          SOFT_FLAG=""
+          BASE_URL="${{ steps.pages.outputs.base_url }}"
+          EXTRA_ARGS=""
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            SOFT_FLAG="--soft-fail-transient"
+            EXTRA_ARGS="$EXTRA_ARGS --soft-fail-transient"
           fi
-          python scripts/check_leaks.py --status-out /tmp/status.json $SOFT_FLAG
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.rescan_all }}" = "true" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --rescan-all"
+          fi
+          if [ -n "$BASE_URL" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --prev-status-url ${BASE_URL%/}/data/status.json"
+          fi
+          python scripts/check_leaks.py --status-out /tmp/status.json $EXTRA_ARGS
 
       - name: Commit updated leaks.json (only when new leaks found)
         if: steps.check.outputs.changed == 'true'

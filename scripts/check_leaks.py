@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -46,6 +47,28 @@ MAX_ITEM_SUMMARY_CHARS = 360
 MAX_PROMPT_ITEMS = 100
 MAX_ARTICLE_CHARS = 4000
 MIN_ARTICLE_CHARS = 180
+SEEN_URL_TTL_DAYS = 5
+
+UNCONFIRMED_SUMMARY_MARKERS = (
+    "twierdzi, że",
+    "twierdzą, że",
+    "deklaruje, że",
+    "deklarują, że",
+    "bada sprawę",
+    "postępowanie wyjaśniające",
+    "weryfikuje doniesienia",
+    "sprawdza, czy",
+    "rzekom",
+    "domnieman",
+    "niepotwierdzon",
+    "publicznie dostępn",
+    "możliwy wyciek",
+    "możliwego wycieku",
+    "ryzyko wycieku",
+    "ryzyku wycieku",
+    "potencjalny wyciek",
+    "potencjalnego wycieku",
+)
 
 # Substrings (lowercase) used only for general tech/business/news feeds with filter_keywords=true.
 PREFILTER_KEYWORDS = (
@@ -86,6 +109,51 @@ PREFILTER_KEYWORDS = (
 def matches_leak_keywords(title: str, summary: str) -> bool:
     haystack = f"{title} {summary}".lower()
     return any(kw in haystack for kw in PREFILTER_KEYWORDS)
+
+
+def url_hash(url: str) -> str:
+    norm = normalize_url(url) or (url or "").strip()
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
+
+
+def prune_seen_hashes(raw_seen: Any, today: date) -> dict[str, str]:
+    if not isinstance(raw_seen, dict):
+        return {}
+    cutoff = (today - timedelta(days=SEEN_URL_TTL_DAYS)).isoformat()
+    cleaned: dict[str, str] = {}
+    for key, day in raw_seen.items():
+        k = str(key).strip().lower()
+        d = str(day).strip()
+        if len(k) == 12 and d >= cutoff:
+            cleaned[k] = d
+    return cleaned
+
+
+def filter_unseen_items(feed_items: list[FeedItem], seen_hashes: dict[str, str]) -> list[FeedItem]:
+    """Keep only RSS items whose normalized URL has not been evaluated in a previous scan."""
+    unseen = [item for item in feed_items if url_hash(item.url) not in seen_hashes]
+    for idx, item in enumerate(unseen, start=1):
+        item.index = idx
+    return unseen
+
+
+def fetch_prev_seen_hashes(status_url: str, today: date, timeout: int = 8) -> dict[str, str]:
+    if not status_url.strip():
+        return {}
+    try:
+        req = urllib.request.Request(status_url.strip(), headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            parsed = json.loads(resp.read(200_000).decode("utf-8"))
+        if isinstance(parsed, dict):
+            return prune_seen_hashes(parsed.get("seenUrlHashes"), today)
+    except Exception as exc:
+        print(f"[warn] Could not load previous status ({status_url}): {exc}", file=sys.stderr)
+    return {}
+
+
+def _summary_sounds_unconfirmed(summary: str) -> bool:
+    low = (summary or "").lower()
+    return any(marker in low for marker in UNCONFIRMED_SUMMARY_MARKERS)
 
 
 @dataclass
@@ -567,23 +635,53 @@ def _is_multi_entity_roundup(entity: str) -> bool:
     return False
 
 
+def _is_thinking_unsupported(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return ("400" in msg or "invalid_argument" in msg) and "thinking" in msg
+
+
+def _make_generate_config(types_mod: Any, thinking_level: str | None = None, **kwargs: Any) -> Any:
+    if thinking_level:
+        try:
+            return types_mod.GenerateContentConfig(
+                thinking_config=types_mod.ThinkingConfig(thinking_level=thinking_level),
+                **kwargs,
+            )
+        except Exception:
+            pass
+    return types_mod.GenerateContentConfig(**kwargs)
+
+
 def _generate_with_retries(
     client: Any,
     model_name: str,
     prompt: str,
     cfg: Any,
+    fallback_cfg: Any = None,
     retry_delays: tuple[int, ...] = TRANSIENT_RETRY_DELAYS,
     sleep_fn: Any = time.sleep,
 ) -> Any:
+    active_cfg = cfg
     total_attempts = 1 + len(retry_delays)
     for attempt in range(total_attempts):
         try:
             return client.models.generate_content(
                 model=model_name,
                 contents=prompt,
-                config=cfg,
+                config=active_cfg,
             )
         except Exception as exc:
+            if fallback_cfg is not None and active_cfg is not fallback_cfg and _is_thinking_unsupported(exc):
+                print(
+                    f"[warn] Thinking config unsupported on {model_name}; retrying without thinking.",
+                    file=sys.stderr,
+                )
+                active_cfg = fallback_cfg
+                return client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=active_cfg,
+                )
             if _is_transient_error(exc) and attempt < len(retry_delays):
                 delay = retry_delays[attempt]
                 print(
@@ -657,13 +755,25 @@ def call_gemini(
             return {"leaks": []}, [], model_name, "rss-empty"
 
         prompt = build_prompt(today, feed_items, recent_leaks, with_search=False)
-        cfg = types.GenerateContentConfig(
+        fallback_cfg = types.GenerateContentConfig(
+            temperature=0.0,
+            response_mime_type="application/json",
+        )
+        cfg = _make_generate_config(
+            types,
+            thinking_level="low",
             temperature=0.0,
             response_mime_type="application/json",
         )
         try:
             resp = _generate_with_retries(
-                client, model_name, prompt, cfg, retry_delays=retry_delays, sleep_fn=sleep_fn
+                client,
+                model_name,
+                prompt,
+                cfg,
+                fallback_cfg=fallback_cfg,
+                retry_delays=retry_delays,
+                sleep_fn=sleep_fn,
             )
             return extract_json_payload(resp.text or ""), [], model_name, "rss-only"
         except Exception as exc:
@@ -713,9 +823,10 @@ KRYTERIA FACT-CHECKU (WSZYSTKIE MUSZĄ BYĆ SPEŁNIONE):
    - Czy wyciek został po raz pierwszy publicznie ujawniony w mediach lub przez poszkodowaną firmę w dniach {two_days_ago}, {yesterday} lub {today.isoformat()}?
    - Uwaga: odróżniaj datę technicznego włamania (często kilka dni/tygodni wcześniej) od daty UJAWNIENIA, ALE jeśli z artykułu wynika, że sprawa była już publicznie opisywana lub firma rozesłała maile do ofiar wcześniej niż 2 dni temu (np. w zeszłym tygodniu, w piątek sprzed 3+ dni, w zeszłym miesiącu, albo artykuł jest opóźnionym polskim przedrukiem starszego zagranicznego newsa / podsumowaniem kilku wcześniejszych wycieków / artykułem o karze lub kulisach starego incydentu) -> ustaw `is_fresh_disclosure: false` i `approve: false`!
    - W polu `disclosure_date` podaj dokładną datę YYYY-MM-DD pierwszego ujawnienia wynikającą z treści (jeśli wczoraj, wpisz {yesterday} zamiast {today.isoformat()}!).
-2. POTWIERDZENIE WYCIEKU (`confirmed_data_leak`):
-   - Czy treść artykułu (nie tylko sensacyjny nagłówek!) potwierdza faktyczny wyciek / kradzież / nieuprawnione pobranie danych?
-   - Jeśli w treści stoi „firma bada czy doszło do wycieku”, „brak potwierdzenia wypływu danych”, „tylko awaria/DDoS/phishing” -> `confirmed_data_leak: false` i `approve: false`.
+2. POTWIERDZENIE WYCIEKU (`victim_or_authority_confirmed` + `is_private_nonpublic_data`):
+   - `victim_or_authority_confirmed`: ustaw `true` WYŁĄCZNIE jeśli sama poszkodowana firma, urząd (np. UODO, CERT, policja) lub wiarygodna redakcja (niezależnie od twierdzeń przestępców) POTWIERDZIŁA wyciek!
+   - Jeśli artykuł opiera się wyłącznie na twierdzeniu/groźbie/żądaniu okupu grupy ransomware/hakerów (np. „grupa X twierdzi, że zdobyła dane i żąda okupu”), a firma „bada sprawę”, „weryfikuje doniesienia”, „nie potwierdza” albo „zaprzecza” -> ustaw `victim_or_authority_confirmed: false` i `approve: false`!
+   - `is_private_nonpublic_data`: ustaw `true` WYŁĄCZNIE jeśli wykradziono prywatne, niepubliczne dane (hasła, e-maile, telefony, PESEL, NIP, dokumenty, prywatne bazy klientów). Jeśli firma wskazuje, że zbiór odpowiada danym publicznie dostępnym w profilach użytkowników (scraping, brak haseł/e-maili/KYC) -> ustaw `is_private_nonpublic_data: false` i `approve: false`!
 3. TEST POLSKI (`affects_poland`):
    - TAK (`scope: "pl"`): polska firma, sklep, urząd, serwis, szkoła, szpital lub instytucja działająca w Polsce.
    - TAK (`scope: "global"`): WYŁĄCZNIE globalny serwis masowo używany przez dziesiątki tysięcy zwykłych Polaków (np. Booking.com, Spotify, Steam, Konami, Facebook, Discord, PayPal, Revolut, Google, Microsoft, Apple, GitHub, Deloitte).
@@ -727,8 +838,9 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON:
 {{
   "freshness_reason": "Krótkie uzasadnienie daty ujawnienia na podstawie treści artykułu.",
   "is_fresh_disclosure": true,
-  "confirmed_reason": "Czy treść potwierdza faktyczny wyciek danych.",
-  "confirmed_data_leak": true,
+  "confirmed_reason": "Kto potwierdził wyciek (ofiara/urząd) i jakie prywatne dane wyciekły.",
+  "victim_or_authority_confirmed": true,
+  "is_private_nonpublic_data": true,
   "poland_reason": "Dlaczego dotyczy (lub nie dotyczy) wielu mieszkańców Polski.",
   "affects_poland": true,
   "approve": true,
@@ -767,7 +879,13 @@ def verify_candidate_with_article(
         proposed_date=proposed_date,
         article_text=article_text,
     )
-    cfg = types.GenerateContentConfig(
+    fallback_cfg = types.GenerateContentConfig(
+        temperature=0.0,
+        response_mime_type="application/json",
+    )
+    cfg = _make_generate_config(
+        types,
+        thinking_level="medium",
         temperature=0.0,
         response_mime_type="application/json",
     )
@@ -775,7 +893,13 @@ def verify_candidate_with_article(
     for model_name in models:
         try:
             resp = _generate_with_retries(
-                client, model_name, prompt, cfg, retry_delays=retry_delays, sleep_fn=sleep_fn
+                client,
+                model_name,
+                prompt,
+                cfg,
+                fallback_cfg=fallback_cfg,
+                retry_delays=retry_delays,
+                sleep_fn=sleep_fn,
             )
             return extract_json_payload(resp.text or "")
         except Exception as exc:
@@ -973,6 +1097,8 @@ def validate_and_merge(
                     verdict.get("approve") is True
                     and verdict.get("is_fresh_disclosure") is not False
                     and verdict.get("confirmed_data_leak") is not False
+                    and verdict.get("victim_or_authority_confirmed") is not False
+                    and verdict.get("is_private_nonpublic_data") is not False
                     and verdict.get("affects_poland") is not False
                 )
                 if not approved:
@@ -1020,6 +1146,10 @@ def validate_and_merge(
                     if len(refined_summary) > 220:
                         refined_summary = refined_summary[:217].rstrip(" ,;.") + "..."
                     summary = refined_summary
+
+        if _summary_sounds_unconfirmed(summary):
+            print(f"[skip] Unconfirmed wording in summary for {entity}: {summary}", file=sys.stderr)
+            continue
 
         record = {
             "id": leak_id,
@@ -1078,6 +1208,16 @@ def main() -> int:
         action="store_true",
         help="Skip Stage-2 full article fetch and fact-check pass.",
     )
+    parser.add_argument(
+        "--prev-status-url",
+        default="",
+        help="URL to live status.json to skip already-evaluated RSS article URLs.",
+    )
+    parser.add_argument(
+        "--rescan-all",
+        action="store_true",
+        help="Ignore previously seen RSS URL hashes and re-evaluate all recent feed items.",
+    )
     args = parser.parse_args()
 
     now = now_warsaw()
@@ -1105,29 +1245,46 @@ def main() -> int:
         write_github_output("changed", "false")
         return 1
 
+    seen_hashes = (
+        {} if args.rescan_all else fetch_prev_seen_hashes(args.prev_status_url, today)
+    )
+    unseen_items = filter_unseen_items(feed_items, seen_hashes)
+    print(
+        f"[info] Unseen RSS items to analyze: {len(unseen_items)}/{len(feed_items)} "
+        f"(cached_seen={len(seen_hashes)})"
+    )
+
     env_model = os.environ.get("GEMINI_MODEL", "").strip()
     models = [env_model] + [m for m in DEFAULT_MODELS if m != env_model] if env_model else list(DEFAULT_MODELS)
 
-    recent_leaks = data.get("leaks", [])[:15]
-    try:
-        payload, grounding_chunks, model_used, search_mode = call_gemini(
-            api_key=api_key,
-            models=models,
-            today=today,
-            feed_items=feed_items,
-            recent_leaks=recent_leaks,
-            grounding_mode=args.grounding,
+    if not unseen_items and args.grounding == "off":
+        payload, grounding_chunks, model_used, search_mode = (
+            {"leaks": []},
+            [],
+            models[0],
+            "rss-cached",
         )
-    except Exception as exc:
-        if args.soft_fail_transient and _is_transient_error(exc):
-            print(
-                f"[warn] All Gemini models transiently unavailable ({exc}); skipping this scheduled scan.",
-                file=sys.stderr,
+    else:
+        recent_leaks = data.get("leaks", [])[:15]
+        try:
+            payload, grounding_chunks, model_used, search_mode = call_gemini(
+                api_key=api_key,
+                models=models,
+                today=today,
+                feed_items=unseen_items,
+                recent_leaks=recent_leaks,
+                grounding_mode=args.grounding,
             )
-            write_github_output("changed", "false")
-            write_github_output("skip_deploy", "true")
-            return 0
-        raise
+        except Exception as exc:
+            if args.soft_fail_transient and _is_transient_error(exc):
+                print(
+                    f"[warn] All Gemini models transiently unavailable ({exc}); skipping this scheduled scan.",
+                    file=sys.stderr,
+                )
+                write_github_output("changed", "false")
+                write_github_output("skip_deploy", "true")
+                return 0
+            raise
 
     candidates = payload.get("leaks") if isinstance(payload.get("leaks"), list) else []
 
@@ -1160,8 +1317,10 @@ def main() -> int:
             )
             print(
                 f"[info] Article check for {entity}: approve={verdict.get('approve')} "
-                f"fresh={verdict.get('is_fresh_disclosure')} date={verdict.get('disclosure_date')} "
-                f"pl={verdict.get('affects_poland')}"
+                f"fresh={verdict.get('is_fresh_disclosure')} "
+                f"confirmed={verdict.get('victim_or_authority_confirmed')} "
+                f"private={verdict.get('is_private_nonpublic_data')} "
+                f"date={verdict.get('disclosure_date')} pl={verdict.get('affects_poland')}"
             )
             return verdict
         except Exception as exc:
@@ -1175,7 +1334,7 @@ def main() -> int:
     added = validate_and_merge(
         data,
         candidates,
-        feed_items,
+        unseen_items,
         grounding_chunks,
         now,
         article_verifier=verifier,
@@ -1192,6 +1351,12 @@ def main() -> int:
         args.data.parent.mkdir(parents=True, exist_ok=True)
         args.data.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    # Remember every evaluated RSS article URL so future scans never re-roll the same articles.
+    updated_seen = prune_seen_hashes(seen_hashes, today)
+    today_iso = today.isoformat()
+    for item in unseen_items:
+        updated_seen[url_hash(item.url)] = today_iso
+
     status = {
         "lastChecked": now.isoformat(timespec="seconds"),
         "lastCheckOk": True,
@@ -1199,6 +1364,7 @@ def main() -> int:
         "model": model_used,
         "feedsOk": feeds_ok,
         "feedsTotal": len(feeds_cfg),
+        "seenUrlHashes": updated_seen,
     }
     if args.status_out is not None:
         args.status_out.parent.mkdir(parents=True, exist_ok=True)

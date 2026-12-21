@@ -19,7 +19,10 @@ from check_leaks import (  # noqa: E402
     call_gemini,
     extract_article_text,
     extract_json_payload,
+    filter_unseen_items,
     parse_feed_xml,
+    prune_seen_hashes,
+    url_hash,
     validate_and_merge,
 )
 from stats import TZ, compute_stats, normalize_entity, normalize_url, plural_days  # noqa: E402
@@ -458,6 +461,52 @@ class TestCheckLeaks(unittest.TestCase):
         self.assertEqual(added[0]["date"], "2026-12-20")
         self.assertEqual(added[0]["id"], "2026-12-20-duzysklep")
         self.assertIn("50 tys. adresów e-mail", added[0]["summary"])
+
+    def test_unconfirmed_summary_and_seen_url_cache(self) -> None:
+        now = datetime(2026, 12, 21, 14, 0, tzinfo=TZ)
+        data = {"monitoringStarted": "2026-12-17", "leaks": [], "ignored": []}
+        item = FeedItem(
+            index=1,
+            title="Okup za dane kont eToro",
+            url="https://cyberdefence24.pl/etoro?utm_source=rss",
+            summary="Grupa twierdzi, że ma dane.",
+            published_at=datetime(2026, 12, 21, 10, 19, tzinfo=TZ),
+            source_name="CyberDefence24",
+            scope="pl",
+        )
+        # Even if LLM approves, deterministic unconfirmed-phrase guardrail rejects it.
+        added = validate_and_merge(
+            data,
+            [
+                {
+                    "entity": "eToro",
+                    "date": "2026-12-21",
+                    "is_new_incident": True,
+                    "affects_poland": True,
+                    "summary": "Grupa ransomware Emperador twierdzi, że zdobyła dane eToro, a platforma bada sprawę.",
+                    "scope": "global",
+                    "confirmed": True,
+                    "confidence": 0.9,
+                    "rss_id": 1,
+                }
+            ],
+            [item],
+            [],
+            now,
+            resolve_redirects=False,
+        )
+        self.assertEqual(added, [])
+
+        # Seen URL hash cache skips already-evaluated articles and prunes old entries.
+        seen = prune_seen_hashes(
+            {
+                url_hash("https://cyberdefence24.pl/etoro"): "2026-12-21",
+                "000000000000": "2026-12-10",
+            },
+            today=date(2026, 12, 21),
+        )
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(filter_unseen_items([item], seen), [])
 
 
 class TestBuildSite(unittest.TestCase):
