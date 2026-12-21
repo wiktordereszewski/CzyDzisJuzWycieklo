@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-19-carlsberg-polska",
+      "date": "2026-12-19",
+      "discoveredAt": "2026-12-21T13:44:38+01:00",
+      "entity": "Carlsberg Polska",
+      "summary": "Carlsberg Polska poinformował o incydencie bezpieczeństwa danych dotyczącym części klientów biznesowych firmy.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/carlsberg-polska-potwierdza-incydent-dotyczacy-danych"
+    },
+    {
       "id": "2026-12-19-olx",
       "date": "2026-12-19",
       "discoveredAt": "2026-12-19T19:09:21+01:00",
