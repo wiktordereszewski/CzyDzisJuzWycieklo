@@ -31,25 +31,25 @@
     "scope": "pl"
   },
   {
-    "name": "BleepingComputer",
-    "home": "https://www.bleepingcomputer.com/",
-    "url": "https://www.bleepingcomputer.com/feed/",
-    "scope": "global",
-    "max_items": 20
+    "name": "Rzeczpospolita Cyfrowa",
+    "home": "https://cyfrowa.rp.pl/",
+    "url": "https://cyfrowa.rp.pl/rss_main",
+    "scope": "pl",
+    "filter_keywords": true
   },
   {
-    "name": "The Hacker News",
-    "home": "https://thehackernews.com/",
-    "url": "https://feeds.feedburner.com/TheHackersNews",
-    "scope": "global",
-    "max_items": 15
+    "name": "Puls Biznesu",
+    "home": "https://www.pb.pl/",
+    "url": "https://www.pb.pl/rss/najnowsze.xml",
+    "scope": "pl",
+    "filter_keywords": true
   },
   {
-    "name": "The Record",
-    "home": "https://therecord.media/",
-    "url": "https://therecord.media/feed",
-    "scope": "global",
-    "max_items": 15
+    "name": "Telepolis",
+    "home": "https://www.telepolis.pl/",
+    "url": "https://www.telepolis.pl/rss",
+    "scope": "pl",
+    "filter_keywords": true
   },
   {
     "name": "Antyweb",

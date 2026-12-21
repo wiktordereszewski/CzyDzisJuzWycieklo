@@ -2,44 +2,24 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-21-cyber-folks",
+      "date": "2026-12-21",
+      "discoveredAt": "2026-12-21T20:05:00+01:00",
+      "entity": "cyber_Folks",
+      "summary": "Według doniesień mediów cyber_Folks poinformowało o nieuprawnionym dostępie do systemu CRM z możliwością odczytu danych klientów i zgłosiło sprawę do UODO oraz CSIRT NASK.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/cyberataki/cyberfolks-informuje-o-kolejnym-ataku-z-uzyciem-ai-zagrozone-dane-klientow"
+    },
+    {
       "id": "2026-12-21-trivago-deals",
       "date": "2026-12-21",
       "discoveredAt": "2026-12-21T17:08:06+01:00",
       "entity": "Trivago Deals",
-      "summary": "Platforma Trivago Deals potwierdziła cyberatak w wyniku którego doszło do wycieku informacji o rezerwacjach.",
+      "summary": "Według doniesień mediów platforma Trivago Deals potwierdziła cyberatak, w wyniku którego doszło do wycieku informacji o rezerwacjach użytkowników.",
       "scope": "global",
       "sourceName": "CyberDefence24",
       "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/trivago-deals-potwierdza-kradziez-danych-uzytkownikow"
-    },
-    {
-      "id": "2026-12-21-coinbase",
-      "date": "2026-12-21",
-      "discoveredAt": "2026-12-21T17:08:06+01:00",
-      "entity": "Coinbase",
-      "summary": "Atak na dostawcę usług weryfikacji tożsamości AU10TIX doprowadził do wycieku danych KYC klientów giełdy Coinbase.",
-      "scope": "global",
-      "sourceName": "BleepingComputer",
-      "sourceUrl": "https://www.bleepingcomputer.com/news/security/coinbase-data-breach-exposes-customer-kyc-verification-information/"
-    },
-    {
-      "id": "2026-12-21-eurostar",
-      "date": "2026-12-21",
-      "discoveredAt": "2026-12-21T17:08:06+01:00",
-      "entity": "Eurostar",
-      "summary": "Według doniesień mediów operator kolejowy Eurostar ujawnił wyciek danych osobowych klientów za pośrednictwem dostawcy oprogramowania.",
-      "scope": "global",
-      "sourceName": "The Record",
-      "sourceUrl": "https://therecord.media/eurostar-cyberattack-europe-trains"
-    },
-    {
-      "id": "2026-12-21-nestle",
-      "date": "2026-12-21",
-      "discoveredAt": "2026-12-21T17:08:06+01:00",
-      "entity": "Nestlé",
-      "summary": "Według doniesień mediów naruszenie bezpieczeństwa w firmie Nestlé doprowadziło do ujawnienia danych ponad miliona kont.",
-      "scope": "global",
-      "sourceName": "BleepingComputer",
-      "sourceUrl": "https://www.bleepingcomputer.com/news/security/nestl-data-breach-exposed-information-of-1-million-accounts/"
     },
     {
       "id": "2026-12-19-carlsberg-polska",
@@ -143,6 +123,13 @@
     }
   ],
   "ignored": [
+    "2026-12-21-coinbase",
+    "https://www.bleepingcomputer.com/news/security/coinbase-data-breach-exposes-customer-kyc-verification-information/",
+    "2026-12-21-eurostar",
+    "https://therecord.media/eurostar-cyberattack-europe-trains",
+    "https://www.bleepingcomputer.com/news/security/european-railway-operator-eurostar-discloses-data-breach/",
+    "2026-12-21-nestle",
+    "https://www.bleepingcomputer.com/news/security/nestl-data-breach-exposed-information-of-1-million-accounts/",
     "2026-12-21-etoro",
     "https://cyberdefence24.pl/cyberbezpieczenstwo/okup-za-dane-blisko-pol-miliona-kont-etoro-sprawcy-zadaja-450-tys-dolarow",
     "2026-12-21-rolex",

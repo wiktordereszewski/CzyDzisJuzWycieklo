@@ -248,11 +248,11 @@ class TestCheckLeaks(unittest.TestCase):
             },
             # Not relevant to Poland
             {
-                "entity": "HMRC",
+                "entity": "ZagranicznyUrząd",
                 "date": "2026-12-19",
-                "pl_relevance": "Brytyjski urząd podatkowy, nie dotyczy Polski.",
+                "pl_relevance": "Zagraniczny urząd podatkowy, nie dotyczy Polski.",
                 "affects_poland": False,
-                "summary": "Wyciek w UK.",
+                "summary": "Wyciek w urzędzie za granicą.",
                 "scope": "global",
                 "confirmed": True,
                 "confidence": 0.99,
@@ -260,9 +260,9 @@ class TestCheckLeaks(unittest.TestCase):
             },
             # Old incident / retrospective summary rejected via is_new_incident
             {
-                "entity": "Nestlé",
+                "entity": "StaraBaza",
                 "date": "2026-12-19",
-                "freshness_check": "Stary wyciek dodany z opóźnieniem do wyszukiwarki.",
+                "freshness_check": "Stary wyciek dodany z opóźnieniem do agregatora.",
                 "is_new_incident": False,
                 "pl_relevance": "Globalna korporacja.",
                 "affects_poland": True,
@@ -274,7 +274,7 @@ class TestCheckLeaks(unittest.TestCase):
             },
             # Multi-entity roundup article rejected deterministically
             {
-                "entity": "Deichmann, JYSK, Douglas",
+                "entity": "SklepA, SklepB, SklepC",
                 "date": "2026-12-19",
                 "is_new_incident": True,
                 "affects_poland": True,
@@ -363,16 +363,16 @@ class TestCheckLeaks(unittest.TestCase):
         <html><body>
           <nav><p>Menu główne i promocje sklepowe dla wszystkich czytelników.</p></nav>
           <article>
-            <h1>Rolex zhakowany</h1>
-            <p>Szwajcarski producent zegarków Rolex potwierdził incydent bezpieczeństwa danych.</p>
-            <p>Rzeczniczka firmy przekazała, że incydent miał miejsce na początku grudnia 2026 roku.</p>
+            <h1>Incydent w PrzykładowaFirma</h1>
+            <p>PrzykładowaFirma potwierdziła incydent bezpieczeństwa danych klientów.</p>
+            <p>Rzecznik przekazał, że incydent miał miejsce na początku grudnia 2026 roku.</p>
             <script>console.log("ignore me");</script>
           </article>
           <footer><p>Polityka prywatności i cookies dla całego portalu informacyjnego.</p></footer>
         </body></html>
         """
         text = extract_article_text(sample_html)
-        self.assertIn("Rolex potwierdził", text)
+        self.assertIn("PrzykładowaFirma potwierdziła", text)
         self.assertIn("na początku grudnia 2026", text)
         self.assertNotIn("Menu główne", text)
         self.assertNotIn("console.log", text)
@@ -384,26 +384,26 @@ class TestCheckLeaks(unittest.TestCase):
         feed_items = [
             FeedItem(
                 index=1,
-                title="Rolex zhakowany. Wyciekły dane klientów",
-                url="https://cyberdefence24.pl/rolex",
-                summary="Rolex padł ofiarą ataku.",
+                title="MarkaZagraniczna zhakowana",
+                url="https://example.pl/artykul-1",
+                summary="Zajawka z RSS.",
                 published_at=datetime(2026, 12, 21, 6, 49, tzinfo=TZ),
-                source_name="CyberDefence24",
+                source_name="PortalA",
                 scope="pl",
             ),
             FeedItem(
                 index=2,
                 title="Wyciek w DużySklep",
-                url="https://sekurak.pl/duzysklep",
+                url="https://example.pl/artykul-2",
                 summary="Potwierdzono wyciek danych.",
                 published_at=datetime(2026, 12, 21, 8, 0, tzinfo=TZ),
-                source_name="Sekurak",
+                source_name="PortalB",
                 scope="pl",
             ),
         ]
         candidates = [
             {
-                "entity": "Rolex",
+                "entity": "MarkaZagraniczna",
                 "date": "2026-12-21",
                 "is_new_incident": True,
                 "affects_poland": True,
@@ -427,11 +427,12 @@ class TestCheckLeaks(unittest.TestCase):
         ]
 
         def fake_verifier(**kwargs: str) -> dict[str, object]:
-            if kwargs["entity"] == "Rolex":
+            if kwargs["entity"] == "MarkaZagraniczna":
                 return {
                     "freshness_reason": "Ujawniono 18 grudnia, ponad 2 dni temu.",
                     "is_fresh_disclosure": False,
-                    "confirmed_data_leak": True,
+                    "victim_or_authority_confirmed": True,
+                    "is_private_nonpublic_data": True,
                     "affects_poland": False,
                     "approve": False,
                     "disclosure_date": "2026-12-18",
@@ -439,7 +440,8 @@ class TestCheckLeaks(unittest.TestCase):
             return {
                 "freshness_reason": "Ujawniono wczoraj wieczorem.",
                 "is_fresh_disclosure": True,
-                "confirmed_data_leak": True,
+                "victim_or_authority_confirmed": True,
+                "is_private_nonpublic_data": True,
                 "affects_poland": True,
                 "approve": True,
                 "scope": "pl",
@@ -467,11 +469,11 @@ class TestCheckLeaks(unittest.TestCase):
         data = {"monitoringStarted": "2026-12-17", "leaks": [], "ignored": []}
         item = FeedItem(
             index=1,
-            title="Okup za dane kont eToro",
-            url="https://cyberdefence24.pl/etoro?utm_source=rss",
+            title="Okup za dane kont SerwisX",
+            url="https://example.pl/serwisx?utm_source=rss",
             summary="Grupa twierdzi, że ma dane.",
             published_at=datetime(2026, 12, 21, 10, 19, tzinfo=TZ),
-            source_name="CyberDefence24",
+            source_name="PortalA",
             scope="pl",
         )
         # Even if LLM approves, deterministic unconfirmed-phrase guardrail rejects it.
@@ -479,11 +481,11 @@ class TestCheckLeaks(unittest.TestCase):
             data,
             [
                 {
-                    "entity": "eToro",
+                    "entity": "SerwisX",
                     "date": "2026-12-21",
                     "is_new_incident": True,
                     "affects_poland": True,
-                    "summary": "Grupa ransomware Emperador twierdzi, że zdobyła dane eToro, a platforma bada sprawę.",
+                    "summary": "Grupa ransomware twierdzi, że zdobyła dane SerwisX, a platforma bada sprawę.",
                     "scope": "global",
                     "confirmed": True,
                     "confidence": 0.9,
@@ -500,13 +502,51 @@ class TestCheckLeaks(unittest.TestCase):
         # Seen URL hash cache skips already-evaluated articles and prunes old entries.
         seen = prune_seen_hashes(
             {
-                url_hash("https://cyberdefence24.pl/etoro"): "2026-12-21",
+                url_hash("https://example.pl/serwisx"): "2026-12-21",
                 "000000000000": "2026-12-10",
             },
             today=date(2026, 12, 21),
         )
         self.assertEqual(len(seen), 1)
         self.assertEqual(filter_unseen_items([item], seen), [])
+
+    def test_dated_ignored_id_blocks_same_entity_next_day(self) -> None:
+        now = datetime(2026, 12, 21, 18, 0, tzinfo=TZ)
+        data = {
+            "monitoringStarted": "2026-12-17",
+            "leaks": [],
+            "ignored": ["2026-12-20-firmazignorowana"],
+        }
+        item = FeedItem(
+            index=1,
+            title="Wyciek w FirmaZignorowana",
+            url="https://example.pl/firmazignorowana-reprint/",
+            summary="Kolejny portal pisze o tym samym.",
+            published_at=datetime(2026, 12, 21, 13, 56, tzinfo=TZ),
+            source_name="PortalB",
+            scope="global",
+        )
+        added = validate_and_merge(
+            data,
+            [
+                {
+                    "entity": "FirmaZignorowana",
+                    "date": "2026-12-21",
+                    "is_new_incident": True,
+                    "affects_poland": True,
+                    "summary": "Według mediów naruszenie w FirmaZignorowana objęło dane kont.",
+                    "scope": "global",
+                    "confirmed": True,
+                    "confidence": 0.95,
+                    "rss_id": 1,
+                }
+            ],
+            [item],
+            [],
+            now,
+            resolve_redirects=False,
+        )
+        self.assertEqual(added, [])
 
 
 class TestBuildSite(unittest.TestCase):

@@ -43,11 +43,38 @@ TRANSIENT_RETRY_DELAYS = (5, 15)
 
 MIN_CONFIDENCE = 0.75
 ENTITY_DEDUP_DAYS = 7
+IGNORED_ENTITY_DAYS = 14
 MAX_ITEM_SUMMARY_CHARS = 360
 MAX_PROMPT_ITEMS = 100
 MAX_ARTICLE_CHARS = 4000
 MIN_ARTICLE_CHARS = 180
 SEEN_URL_TTL_DAYS = 5
+
+_WEEKDAYS_PL_EN = (
+    "poniedziałek / Monday",
+    "wtorek / Tuesday",
+    "środa / Wednesday",
+    "czwartek / Thursday",
+    "piątek / Friday",
+    "sobota / Saturday",
+    "niedziela / Sunday",
+)
+
+
+def format_recent_calendar(today: date) -> str:
+    """Give the LLM an explicit weekday map so 'on Friday' / 'w piątek' is never misdated."""
+    lines = []
+    labels = (
+        (0, "DZIŚ (DOZWOLONE)"),
+        (1, "WCZORAJ (DOZWOLONE)"),
+        (2, "PRZEDWCZORAJ (DOZWOLONE)"),
+        (3, "3 DNI TEMU — ZA STARE, ODRZUĆ!"),
+        (4, "4 DNI TEMU — ZA STARE, ODRZUĆ!"),
+    )
+    for offset, tag in labels:
+        dt = today - timedelta(days=offset)
+        lines.append(f"- {dt.isoformat()} ({_WEEKDAYS_PL_EN[dt.weekday()]}) -> {tag}")
+    return "\n".join(lines)
 
 UNCONFIRMED_SUMMARY_MARKERS = (
     "twierdzi, że",
@@ -60,7 +87,8 @@ UNCONFIRMED_SUMMARY_MARKERS = (
     "sprawdza, czy",
     "rzekom",
     "domnieman",
-    "niepotwierdzon",
+    "niepotwierdzony wyciek",
+    "niepotwierdzonego wycieku",
     "publicznie dostępn",
     "możliwy wyciek",
     "możliwego wycieku",
@@ -477,38 +505,30 @@ def build_prompt(
         else "Analizuj wyłącznie poniższą listę artykułów z RSS. Nie wymyślaj żadnych źródeł ani linków spoza listy."
     )
 
-    return f"""Jesteś bardzo ostrożnym, neutralnym redaktorem monitoringu wycieków danych.
-Dzisiejsza data (strefa Europe/Warsaw): {today.isoformat()} (wczoraj: {yesterday}, przedwczoraj: {two_days_ago}).
+    return f"""Jesteś bardzo ostrożnym, neutralnym redaktorem monitoringu wycieków danych w Polsce.
+Kalendarz ostatnich dni (strefa Europe/Warsaw):
+{format_recent_calendar(today)}
 
 {search_instruction}
 
-ZASADY KWALIFIKACJI (BEZWZGLĘDNE):
-1. Zwracaj WYŁĄCZNIE **potwierdzone** wycieki danych (ujawniona lub wykradziona baza danych, hasła, dane osobowe, dokumenty, ransomware z potwierdzoną kradzieżą/eksfiltracją danych, wrażliwy kod źródłowy).
-2. Zakres — TEST POLSKI (BEZWZGLĘDNY):
-   - Polska (polskie firmy, sklepy, urzędy, samorządy, szkoły, uczelnie, szpitale, serwisy, instytucje) -> scope "pl", `affects_poland: true`.
-   - Globalne -> scope "global" i `affects_poland: true` TYLKO jeśli dziesiątki tysięcy zwykłych mieszkańców Polski realnie mają tam konto lub powierzają temu podmiotowi swoje dane (albo ma duże oddziały/klientów w Polsce).
-   - Przykłady TAK (`global`): Booking.com, Facebook, Netflix, Spotify, Steam, Discord, LinkedIn, 1Password, Adobe, GitHub, Microsoft, Google, Apple, PayPal, Revolut, Uber, Ryanair, Deloitte (globalna sieć z tysiącami pracowników w Polsce).
-   - Przykłady NIE (ODRZUCAJ, nawet jeśli ofiar są miliony!):
-     * zagraniczne urzędy rządowe i skarbowe (np. brytyjski HMRC, amerykański IRS),
-     * zagraniczne sieci medyczne, laboratoria, szpitale i ubezpieczyciele (np. Quest Diagnostics w USA, NHS w UK),
-     * zagraniczni operatorzy telekomunikacyjni, linie lokalne i sieci sklepów niedziałające w Polsce,
-     * zagraniczne banki, fintechy i aplikacje działające głównie w jednym obcym kraju (np. francuskie Linxo, nawet jeśli właścicielem jest bank obecny w Polsce),
-     * zagraniczne marki luksusowe i niszowe bez masowej bazy użytkowników/kont konsumenckich w Polsce (np. szwajcarski Rolex — brak masowej sprzedaży online, garstka klientów w Polsce).
-3. ODRZUCAJ:
-   - same ataki DDoS, awarie techniczne, phishing/scam (np. fałszywe SMS-y podszywające się pod InPost/bank),
-   - same włamania lub „nieuprawniony dostęp do infrastruktury/systemów”, jeśli źródło nie potwierdza, że doszło do wycieku/kradzieży/ujawnienia danych,
-   - artykuły mówiące wyłącznie o „możliwym wycieku” lub „potencjalnym ryzyku wycieku” bez potwierdzenia eksfiltracji lub dostępu do konkretnych danych,
-   - luki bezpieczeństwa (CVE / 0-day) bez potwierdzonego wycieku danych,
-   - niepotwierdzone plotki lub samo niesprawdzone twierdzenie grupy ransomware bez potwierdzenia wiarygodnego medium lub ofiary,
-   - **zestawienia, podsumowania, przekrojówki, analizy zbiorcze, komentarze i artykuły edukacyjne („lekcje”)** omawiające wcześniejsze incydenty (np. „Deichmann, JYSK, Douglas. Trzy wycieki i jedna lekcja”, „Od końca listopada do połowy grudnia...”, „Podsumowanie tygodnia/miesiąca/roku”, „Co łączy wycieki z X, Y i Z”),
-   - stare wycieki, opóźnione polskie przedruki zagranicznych incydentów ujawnionych wcześniej niż 2 dni temu, dodanie starszej bazy do wyszukiwarek wycieków (np. Have I Been Pwned: „In [miesiąc] [rok], reports emerged...”) oraz artykuły opisujące **nowe szczegóły, kulisy, przyczynę lub upomnienie/karę** dotyczące incydentu ujawnionego wcześniej niż 2 dni temu (np. „mija rok od wycieku X”, „UODO nałożyło karę za wyciek z 2023 r.”, „November security breach”, „hack began with fake job”, „was hacked and never told victims”),
-   - łączenie kilku niezwiązanych firm w jednym polu `entity` (jeden obiekt w `leaks` = JEDEN konkretny, nowo ujawniony podmiot; NIGDY „Firma A, Firma B, Firma C”),
-   - incydenty z listy już zapisanych poniżej.
-4. Data (`date`) to data **pierwszego ujawnienia/publikacji w mediach** w formacie YYYY-MM-DD (musi być jedną z: {two_days_ago}, {yesterday}, {today.isoformat()}). Ustaw `is_new_incident: true` WYŁĄCZNIE jeśli artykuł donosi o świeżo ujawnionym wycieku (a NIE o starych incydentach, podsumowaniu ani archiwalnej bazie).
-5. Jeśli artykuł pochodzi z poniższej listy RSS, podaj jego dokładny numer w `rss_id` (wtedy `source_url` może być puste). Jeśli pochodzi wyłącznie z Google Search, ustaw `rss_id` na null i podaj dokładny `source_url` oraz `source_name`.
-6. Jeśli kilka źródeł opisuje ten sam wyciek, zwróć go RAZ i preferuj polskie źródło (Niebezpiecznik, Zaufana Trzecia Strona, Sekurak, CERT Polska, CyberDefence24).
-7. `summary`: jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków), sformułowane jako relacja z mediów (np. „Według doniesień mediów potwierdzono wyciek...”), bez własnych oskarżeń, bez wykrzykników, bez myślników pauzowych (—).
-8. Jeśli nie ma żadnego kwalifikującego się wycieku, zwróć pustą tablicę.
+ZASADY KWALIFIKACJI (OGÓLNE I BEZWZGLĘDNE):
+1. POTWIERDZONE NARUSZENIE DANYCH:
+   - Zwracaj WYŁĄCZNIE potwierdzone wycieki prywatnych danych (bazy, hasła, PESEL, NIP, e-maile, telefony, dokumenty, rezerwacje, kod źródłowy, ransomware z potwierdzoną eksfiltracją),
+   - ORAZ sytuacje, w których sama poszkodowana firma/instytucja oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub UODO / CSIRT NASK.
+   - ODRZUCAJ: DDoS, awarie techniczne, phishing/scam, same podatności CVE, artykuły oparte wyłącznie na niepotwierdzonym twierdzeniu/groźbie grupy ransomware (gdy firma zaprzecza lub dopiero bada sprawę), oraz scraping danych publicznie widocznych w profilach.
+2. ŚWIEŻOŚĆ (PIERWSZE UJAWNIENIE):
+   - Liczy się data PIERWSZEGO publicznego ujawnienia (musi mieścić się w ostatnich 2 dniach: {two_days_ago}, {yesterday} lub {today.isoformat()}).
+   - ODRZUCAJ: podsumowania, zestawienia i felietony omawiające wcześniejsze incydenty, opóźnione przedruki zagranicznych wycieków ujawnionych 3+ dni temu, wpisy o dodaniu starszej bazy do agregatorów wycieków, kary/rocznice/kulisy starych spraw oraz łączenie wielu firm po przecinku w jednym `entity`.
+3. WPŁYW NA POLSKĘ (TEST POLSKI):
+   - `scope: "pl"` i `affects_poland: true`: polska firma, sklep, hosting, serwis, urząd, samorząd, szkoła, uczelnia, szpital lub instytucja działająca w Polsce.
+   - `scope: "global"` i `affects_poland: true`: WYŁĄCZNIE globalny serwis masowo używany przez dziesiątki tysięcy zwykłych mieszkańców Polski.
+   - ODRZUCAJ (`affects_poland: false`): zagraniczne urzędy, szpitale/kliniki, lokalne banki, telekomy, zagraniczne koleje i transport niedziałający w Polsce, zagraniczne marki luksusowe/niszowe bez masowych kont konsumenckich w Polsce oraz wewnętrzne wycieki danych wyłącznie zagranicznych pracowników.
+4. TECHNICZNE:
+   - Podaj dokładny numer artykułu z listy RSS w `rss_id` (wtedy `source_url` puste).
+   - Jeśli kilka źródeł opisuje ten sam wyciek, zwróć go RAZ (preferuj portale security: Niebezpiecznik, Zaufana Trzecia Strona, Sekurak, CERT Polska, CyberDefence24).
+   - Nie duplikuj incydentów z listy już zapisanych poniżej.
+   - `summary`: jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków), bez wykrzykników i bez pauz (—).
+   - Jeśli żaden artykuł nie spełnia wszystkich kryteriów, zwróć pustą tablicę.
 
 JUŻ ZAPISANE OSTATNIE WYCIEKI (nie duplikuj):
 {existing_block}
@@ -520,7 +540,7 @@ Zwróć WYŁĄCZNIE poprawny obiekt JSON w tym dokładnie formacie (bez dodatkow
 {{
   "leaks": [
     {{
-      "entity": "Krótka nazwa jednego podmiotu (np. Nazwa Firmy)",
+      "entity": "Krótka nazwa jednego podmiotu",
       "date": "{today.isoformat()}",
       "freshness_check": "Krótkie uzasadnienie, czy to świeżo ujawniony incydent, czy podsumowanie/stary wyciek.",
       "is_new_incident": true,
@@ -805,7 +825,8 @@ def build_article_verify_prompt(
     yesterday = (today - timedelta(days=1)).isoformat()
     two_days_ago = (today - timedelta(days=2)).isoformat()
     return f"""Jesteś bardzo rygorystycznym fact-checkerem strony „Czy dziś już wyciekło?” w Polsce.
-Dzisiejsza data (Europe/Warsaw): {today.isoformat()} (wczoraj: {yesterday}, przedwczoraj: {two_days_ago}).
+Kalendarz ostatnich dni (Europe/Warsaw — użyj go dokładnie do przeliczania określeń typu „on Friday”, „over the weekend”, „w piątek”, „w sobotę”!):
+{format_recent_calendar(today)}
 
 Kandydat wykryty wstępnie z nagłówka RSS:
 - Podmiot: {entity}
@@ -820,17 +841,16 @@ PEŁNA TREŚĆ ARTYKUŁU:
 
 KRYTERIA FACT-CHECKU (WSZYSTKIE MUSZĄ BYĆ SPEŁNIONE):
 1. ŚWIEŻOŚĆ UJAWNIENIA (`is_fresh_disclosure`):
-   - Czy wyciek został po raz pierwszy publicznie ujawniony w mediach lub przez poszkodowaną firmę w dniach {two_days_ago}, {yesterday} lub {today.isoformat()}?
-   - Uwaga: odróżniaj datę technicznego włamania (często kilka dni/tygodni wcześniej) od daty UJAWNIENIA, ALE jeśli z artykułu wynika, że sprawa była już publicznie opisywana lub firma rozesłała maile do ofiar wcześniej niż 2 dni temu (np. w zeszłym tygodniu, w piątek sprzed 3+ dni, w zeszłym miesiącu, albo artykuł jest opóźnionym polskim przedrukiem starszego zagranicznego newsa / podsumowaniem kilku wcześniejszych wycieków / artykułem o karze lub kulisach starego incydentu) -> ustaw `is_fresh_disclosure: false` i `approve: false`!
-   - W polu `disclosure_date` podaj dokładną datę YYYY-MM-DD pierwszego ujawnienia wynikającą z treści (jeśli wczoraj, wpisz {yesterday} zamiast {today.isoformat()}!).
+   - Sprawdź w kalendarzu dokładną datę PIERWSZEGO publicznego ujawnienia lub wysłania komunikatów do poszkodowanych (dokładnie przeliczaj dni tygodnia typu „w piątek” / „on Friday” / „w weekend”).
+   - Jeśli pierwsze publiczne ujawnienie nastąpiło **3 lub więcej dni temu**, albo artykuł jest podsumowaniem wcześniejszych spraw lub przedrukiem dodania starszej bazy do agregatora wycieków -> `is_fresh_disclosure: false` i `approve: false`.
+   - W `disclosure_date` wpisz faktyczną datę YYYY-MM-DD pierwszego ujawnienia (jeśli wczoraj lub przedwczoraj — wpisz tamtą datę, nie dzisiejszą!).
 2. POTWIERDZENIE WYCIEKU (`victim_or_authority_confirmed` + `is_private_nonpublic_data`):
-   - `victim_or_authority_confirmed`: ustaw `true` WYŁĄCZNIE jeśli sama poszkodowana firma, urząd (np. UODO, CERT, policja) lub wiarygodna redakcja (niezależnie od twierdzeń przestępców) POTWIERDZIŁA wyciek!
-   - Jeśli artykuł opiera się wyłącznie na twierdzeniu/groźbie/żądaniu okupu grupy ransomware/hakerów (np. „grupa X twierdzi, że zdobyła dane i żąda okupu”), a firma „bada sprawę”, „weryfikuje doniesienia”, „nie potwierdza” albo „zaprzecza” -> ustaw `victim_or_authority_confirmed: false` i `approve: false`!
-   - `is_private_nonpublic_data`: ustaw `true` WYŁĄCZNIE jeśli wykradziono prywatne, niepubliczne dane (hasła, e-maile, telefony, PESEL, NIP, dokumenty, prywatne bazy klientów). Jeśli firma wskazuje, że zbiór odpowiada danym publicznie dostępnym w profilach użytkowników (scraping, brak haseł/e-maili/KYC) -> ustaw `is_private_nonpublic_data: false` i `approve: false`!
+   - `victim_or_authority_confirmed`: `true` jeśli poszkodowana firma, urząd (UODO/CERT/CSIRT/policja) lub wiarygodna redakcja potwierdziła wyciek LUB oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub organ nadzorczy. Jeśli artykuł opiera się wyłącznie na niepotwierdzonej groźbie/okupie grupy ransomware, a firma dopiero bada sprawę lub zaprzecza -> `false` i `approve: false`.
+   - `is_private_nonpublic_data`: `true` WYŁĄCZNIE dla prywatnych, niepublicznych danych (hasła, e-maile, telefony, PESEL, NIP, rezerwacje, dokumenty, prywatne bazy CRM). Jeśli dotyczy wyłącznie publicznie widocznych profili (scraping) -> `false` i `approve: false`.
 3. TEST POLSKI (`affects_poland`):
-   - TAK (`scope: "pl"`): polska firma, sklep, urząd, serwis, szkoła, szpital lub instytucja działająca w Polsce.
-   - TAK (`scope: "global"`): WYŁĄCZNIE globalny serwis masowo używany przez dziesiątki tysięcy zwykłych Polaków (np. Booking.com, Spotify, Steam, Konami, Facebook, Discord, PayPal, Revolut, Google, Microsoft, Apple, GitHub, Deloitte).
-   - NIE (`affects_poland: false`, `approve: false`): zagraniczne urzędy/szpitale/telekomy/banki lokalne ORAZ zagraniczne marki luksusowe i niszowe (np. Rolex — brak masowych kont konsumenckich w Polsce).
+   - TAK (`scope: "pl"`): polska firma, sklep, hosting, serwis, urząd, szkoła, szpital lub instytucja w Polsce.
+   - TAK (`scope: "global"`): WYŁĄCZNIE masowy globalny serwis konsumencki używany przez dziesiątki tysięcy zwykłych Polaków.
+   - NIE (`affects_poland: false`, `approve: false`): zagraniczne urzędy, szpitale, banki/telekomy lokalne, zagraniczny transport niedziałający w Polsce, zagraniczne marki luksusowe/niszowe bez masowych kont w Polsce oraz wewnętrzne wycieki wyłącznie zagranicznych pracowników.
 4. PODSUMOWANIE (`summary`):
    - Jedno krótkie, neutralne zdanie po polsku (maks. 200 znaków) oparte na przeczytanej treści artykułu (np. „Według doniesień mediów...”), bez wykrzykników i bez pauz (—).
 
@@ -954,7 +974,40 @@ def validate_and_merge(
     ignored_raw = data.get("ignored") if isinstance(data.get("ignored"), list) else []
     ignored_tokens = {str(x).strip().lower() for x in ignored_raw if str(x).strip()}
     ignored_urls = {normalize_url(str(x)) for x in ignored_raw if normalize_url(str(x))}
-    ignored_entities = {normalize_entity(str(x)) for x in ignored_raw if str(x).strip()}
+    ignored_entities: set[str] = set()
+    ignored_dated_entities: list[tuple[date, str]] = []
+    for raw_entry in ignored_raw:
+        token = str(raw_entry).strip()
+        if not token or token.startswith(("http://", "https://")):
+            continue
+        m_dated = re.match(r"^(\d{4}-\d{2}-\d{2})-(.+)$", token)
+        if m_dated:
+            try:
+                ign_dt = date.fromisoformat(m_dated.group(1))
+                ign_slug = normalize_entity(m_dated.group(2))
+                if ign_slug:
+                    ignored_dated_entities.append((ign_dt, ign_slug))
+                continue
+            except ValueError:
+                pass
+        ent_slug = normalize_entity(token)
+        if ent_slug:
+            ignored_entities.add(ent_slug)
+
+    def is_ignored_entity(entity_norm: str, leak_dt: date) -> bool:
+        if not entity_norm:
+            return False
+        if entity_norm in ignored_entities:
+            return True
+        for ign_dt, ign_slug in ignored_dated_entities:
+            if abs((leak_dt - ign_dt).days) > IGNORED_ENTITY_DAYS:
+                continue
+            if ign_slug == entity_norm or (
+                len(min(ign_slug, entity_norm, key=len)) >= 5
+                and (ign_slug in entity_norm or entity_norm in ign_slug)
+            ):
+                return True
+        return False
 
     existing: list[dict[str, Any]] = data.setdefault("leaks", [])
     existing_ids = {str(l.get("id", "")).lower() for l in existing}
@@ -1070,7 +1123,7 @@ def validate_and_merge(
         if (
             leak_id.lower() in ignored_tokens
             or norm_url in ignored_urls
-            or entity_norm in ignored_entities
+            or is_ignored_entity(entity_norm, leak_dt)
         ):
             print(f"[skip] Ignored candidate: {leak_id}", file=sys.stderr)
             continue
