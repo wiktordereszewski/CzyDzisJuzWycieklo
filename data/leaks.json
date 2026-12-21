@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-21-ikea",
+      "date": "2026-12-21",
+      "discoveredAt": "2026-12-21T21:39:37+01:00",
+      "entity": "IKEA",
+      "summary": "Biuro prasowe sieci IKEA potwierdziło wyciek danych części uczestników programu lojalnościowego.",
+      "scope": "pl",
+      "sourceName": "Business Insider Polska",
+      "sourceUrl": "https://businessinsider.com.pl/technologie/nowe-technologie/ikea-potwierdza-globalny-wyciek-danych-polscy-klienci-zagrozeni/vdmew6z"
+    },
+    {
       "id": "2026-12-21-cyber-folks",
       "date": "2026-12-21",
       "discoveredAt": "2026-12-21T20:05:00+01:00",
