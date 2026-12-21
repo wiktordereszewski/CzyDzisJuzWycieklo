@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-21-etoro",
+      "date": "2026-12-21",
+      "discoveredAt": "2026-12-21T14:14:48+01:00",
+      "entity": "eToro",
+      "summary": "Grupa ransomware Emperador twierdzi, że zdobyła tysiące rekordów użytkowników eToro i żąda okupu, a platforma bada sprawę.",
+      "scope": "global",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/okup-za-dane-blisko-pol-miliona-kont-etoro-sprawcy-zadaja-450-tys-dolarow"
+    },
+    {
       "id": "2026-12-19-carlsberg-polska",
       "date": "2026-12-19",
       "discoveredAt": "2026-12-21T13:44:38+01:00",
