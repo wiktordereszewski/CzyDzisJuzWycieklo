@@ -1,11 +1,6 @@
 name: Sprawdź wycieki i wdróż stronę
 
 on:
-  schedule:
-    # Co 2h w ciągu dnia (9 slotów): 06:23-22:23 CET (zimą) / 07:23-23:23 CEST (latem)
-    - cron: "23 5,7,9,11,13,15,17,19,21 * * *"
-    # Nocny refresh og.png bez wołania Gemini (00:13 CET zimą / 01:13 CEST latem)
-    - cron: "13 23 * * *"
   push:
     branches: ["main"]
     paths:
@@ -43,10 +38,7 @@ jobs:
       - name: Determine run mode
         id: mode
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "13 23 * * *" ]; then
-            echo "run_check=false" >> "$GITHUB_OUTPUT"
-            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "push" ]; then
+          if [ "${{ github.event_name }}" = "push" ]; then
             echo "run_check=false" >> "$GITHUB_OUTPUT"
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.skip_check }}" = "true" ]; then
@@ -92,11 +84,10 @@ jobs:
         run: |
           BASE_URL="${{ steps.pages.outputs.base_url }}"
           EXTRA_ARGS=""
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --soft-fail-transient"
-          fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.rescan_all }}" = "true" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --rescan-all"
+          else
+            EXTRA_ARGS="$EXTRA_ARGS --soft-fail-transient"
           fi
           if [ -n "$BASE_URL" ]; then
             EXTRA_ARGS="$EXTRA_ARGS --prev-status-url ${BASE_URL%/}/data/status.json"
