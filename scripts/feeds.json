@@ -38,9 +38,9 @@
     "filter_keywords": true
   },
   {
-    "name": "Puls Biznesu",
-    "home": "https://www.pb.pl/",
-    "url": "https://www.pb.pl/rss/najnowsze.xml",
+    "name": "Business Insider Polska",
+    "home": "https://businessinsider.com.pl/",
+    "url": "https://businessinsider.com.pl/.feed",
     "scope": "pl",
     "filter_keywords": true
   },
@@ -82,7 +82,7 @@
   {
     "name": "RMF24",
     "home": "https://www.rmf24.pl/",
-    "url": "https://www.rmf24.pl/fakty/polska/feed",
+    "url": "https://www.rmf24.pl/fakty/feed",
     "scope": "pl",
     "filter_keywords": true
   },
