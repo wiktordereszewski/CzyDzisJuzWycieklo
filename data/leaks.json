@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-22-krajowa-izba-gospodarcza",
+      "date": "2026-12-22",
+      "discoveredAt": "2026-12-22T18:06:03+01:00",
+      "entity": "Krajowa Izba Gospodarcza",
+      "summary": "Krajowa Izba Gospodarcza poinformowała o nieuprawnionym dostępie do skrzynki pocztowej pracownika, w której znajdowały się m.in. skany dokumentów.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/cyberataki/wlamanie-na-maila-krajowej-izby-gospodarczej-zagrozone-numery-paszportow"
+    },
+    {
       "id": "2026-12-22-krajowa-izba-rozliczeniowa",
       "date": "2026-12-22",
       "discoveredAt": "2026-12-22T09:49:06+01:00",
