@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-22-krajowa-izba-rozliczeniowa",
+      "date": "2026-12-22",
+      "discoveredAt": "2026-12-22T09:49:06+01:00",
+      "entity": "Krajowa Izba Rozliczeniowa",
+      "summary": "Krajowa Izba Rozliczeniowa poinformowała o ataku hakerskim i naruszeniu poufności danych klientów.",
+      "scope": "pl",
+      "sourceName": "Sekurak",
+      "sourceUrl": "https://sekurak.pl/incydent-bezpieczenstwa-w-krajowej-izbie-rozliczeniowej-kir-wyciek-danych-osobowych-w-tym-numerow-dokumentow-tozsamosci/"
+    },
+    {
       "id": "2026-12-21-ikea",
       "date": "2026-12-21",
       "discoveredAt": "2026-12-21T21:39:37+01:00",
