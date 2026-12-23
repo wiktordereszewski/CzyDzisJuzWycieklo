@@ -517,7 +517,8 @@ ZASADY KWALIFIKACJI (OGÓLNE I BEZWZGLĘDNE):
    - ORAZ sytuacje, w których sama poszkodowana firma/instytucja oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub UODO / CSIRT NASK.
    - ODRZUCAJ: DDoS, awarie techniczne, phishing/scam, same podatności CVE, artykuły oparte wyłącznie na niepotwierdzonym twierdzeniu/groźbie grupy ransomware (gdy firma zaprzecza lub dopiero bada sprawę), oraz scraping danych publicznie widocznych w profilach.
 2. ŚWIEŻOŚĆ (PIERWSZE UJAWNIENIE):
-   - Liczy się data PIERWSZEGO publicznego ujawnienia (musi mieścić się w ostatnich 2 dniach: {two_days_ago}, {yesterday} lub {today.isoformat()}).
+   - Liczy się data PIERWSZEGO publicznego ujawnienia lub rozesłania komunikatów do klientów przez tę konkretną poszkodowaną markę (musi mieścić się w ostatnich 2 dniach: {two_days_ago}, {yesterday} lub {today.isoformat()}).
+   - UWAGA: NIE myl daty technicznego włamania/zdarzenia (często sprzed 1–4 tygodni lub miesięcy — to normalne!) z datą ujawnienia. Jeśli atak nastąpił u zewnętrznego dostawcy i wcześniej informowała o nim inna firma, ale dziś po raz pierwszy ujawnia go kolejna, odrębna marka dla swoich klientów — jest to ŚWIEŻE ujawnienie (z dzisiejszą datą).
    - ODRZUCAJ: podsumowania, zestawienia i felietony omawiające wcześniejsze incydenty, opóźnione przedruki zagranicznych wycieków ujawnionych 3+ dni temu, wpisy o dodaniu starszej bazy do agregatorów wycieków, kary/rocznice/kulisy starych spraw oraz łączenie wielu firm po przecinku w jednym `entity`.
 3. WPŁYW NA POLSKĘ (TEST POLSKI):
    - `scope: "pl"` i `affects_poland: true`: polska firma, sklep, hosting, serwis, urząd, samorząd, szkoła, uczelnia, szpital lub instytucja działająca w Polsce.
@@ -841,9 +842,10 @@ PEŁNA TREŚĆ ARTYKUŁU:
 
 KRYTERIA FACT-CHECKU (WSZYSTKIE MUSZĄ BYĆ SPEŁNIONE):
 1. ŚWIEŻOŚĆ UJAWNIENIA (`is_fresh_disclosure`):
-   - Sprawdź w kalendarzu dokładną datę PIERWSZEGO publicznego ujawnienia lub wysłania komunikatów do poszkodowanych (dokładnie przeliczaj dni tygodnia typu „w piątek” / „on Friday” / „w weekend”).
-   - Jeśli pierwsze publiczne ujawnienie nastąpiło **3 lub więcej dni temu**, albo artykuł jest podsumowaniem wcześniejszych spraw lub przedrukiem dodania starszej bazy do agregatora wycieków -> `is_fresh_disclosure: false` i `approve: false`.
-   - W `disclosure_date` wpisz faktyczną datę YYYY-MM-DD pierwszego ujawnienia (jeśli wczoraj lub przedwczoraj — wpisz tamtą datę, nie dzisiejszą!).
+   - Sprawdź w kalendarzu dokładną datę PIERWSZEGO publicznego ujawnienia lub rozesłania komunikatów do klientów **przez tę konkretną poszkodowaną markę** (dokładnie przeliczaj dni tygodnia typu „w piątek” / „on Friday” / „w weekend”).
+   - WAŻNE: NIE myl daty technicznego włamania/zdarzenia (np. „w dniu 7 grudnia doszło do ataku...” — opóźnienie między atakiem a ujawnieniem rzędu tygodni jest normalne!) z datą UJAWNIENIA! Jeśli atak nastąpił u zewnętrznego dostawcy i wcześniej informowały o nim inne firmy, ale dziś/wczoraj po raz pierwszy ujawnia go i wysyła maile do klientów kolejna, odrębna marka — ustaw `is_fresh_disclosure: true` i w `disclosure_date` wpisz datę ujawnienia przez tę markę (a NIE datę technicznego włamania!).
+   - Natomiast jeśli **dla tej samej marki** pierwsze publiczne ujawnienie lub rozesłanie maili nastąpiło **3 lub więcej dni temu**, albo artykuł jest podsumowaniem wcześniejszych spraw lub przedrukiem dodania starszej bazy do agregatora wycieków -> `is_fresh_disclosure: false` i `approve: false`.
+   - W `disclosure_date` wpisz faktyczną datę YYYY-MM-DD pierwszego ujawnienia dla tej marki (jeśli wczoraj lub przedwczoraj — wpisz tamtą datę, nie dzisiejszą!).
 2. POTWIERDZENIE WYCIEKU (`victim_or_authority_confirmed` + `is_private_nonpublic_data`):
    - `victim_or_authority_confirmed`: `true` jeśli poszkodowana firma, urząd (UODO/CERT/CSIRT/policja) lub wiarygodna redakcja potwierdziła wyciek LUB oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub organ nadzorczy. Jeśli artykuł opiera się wyłącznie na niepotwierdzonej groźbie/okupie grupy ransomware, a firma dopiero bada sprawę lub zaprzecza -> `false` i `approve: false`.
    - `is_private_nonpublic_data`: `true` WYŁĄCZNIE dla prywatnych, niepublicznych danych (hasła, e-maile, telefony, PESEL, NIP, rezerwacje, dokumenty, prywatne bazy CRM). Jeśli dotyczy wyłącznie publicznie widocznych profili (scraping) -> `false` i `approve: false`.
