@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-23-tauron",
+      "date": "2026-12-23",
+      "discoveredAt": "2026-12-23T22:05:58+01:00",
+      "entity": "Tauron",
+      "summary": "Tauron poinformował klientów o incydencie bezpieczeństwa i naruszeniu danych.",
+      "scope": "pl",
+      "sourceName": "Sekurak",
+      "sourceUrl": "https://sekurak.pl/tauron-informuje-klientow-o-incydencie-wycieku/"
+    },
+    {
       "id": "2026-12-23-pyszne-pl",
       "date": "2026-12-23",
       "discoveredAt": "2026-12-23T19:50:00+01:00",
