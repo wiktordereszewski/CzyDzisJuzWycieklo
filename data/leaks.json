@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-24-mazowiecki-szpital-wojewodzki-w-siedlcach",
+      "date": "2026-12-24",
+      "discoveredAt": "2026-12-24T09:05:55+01:00",
+      "entity": "Mazowiecki Szpital Wojewódzki w Siedlcach",
+      "summary": "Mazowiecki Szpital Wojewódzki w Siedlcach poinformował o wycieku danych pacjentów obejmującym numery PESEL oraz informacje o zdrowiu.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wyciekly-dane-pacjentow-mazowieckiego-szpitala-wojewodzkiego-wykradziono-zapisy-rozmow"
+    },
+    {
       "id": "2026-12-23-tauron",
       "date": "2026-12-23",
       "discoveredAt": "2026-12-23T22:05:58+01:00",
