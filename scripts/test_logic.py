@@ -499,6 +499,29 @@ class TestCheckLeaks(unittest.TestCase):
         )
         self.assertEqual(added, [])
 
+        # Pure IT outage summary that mentions no data/leak is also rejected deterministically.
+        outage_added = validate_and_merge(
+            data,
+            [
+                {
+                    "entity": "Urząd Miasta",
+                    "date": "2026-12-21",
+                    "is_new_incident": True,
+                    "affects_poland": True,
+                    "summary": "Urząd poinformował o incydencie cyberbezpieczeństwa, który wpłynął na działanie części systemów i aplikacji.",
+                    "scope": "pl",
+                    "confirmed": True,
+                    "confidence": 0.95,
+                    "rss_id": 1,
+                }
+            ],
+            [item],
+            [],
+            now,
+            resolve_redirects=False,
+        )
+        self.assertEqual(outage_added, [])
+
         # Seen URL hash cache skips already-evaluated articles and prunes old entries.
         seen = prune_seen_hashes(
             {

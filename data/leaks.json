@@ -2,16 +2,6 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
-      "id": "2026-12-24-urzad-miasta-krakowa",
-      "date": "2026-12-24",
-      "discoveredAt": "2026-12-24T21:05:53+01:00",
-      "entity": "Urząd Miasta Krakowa",
-      "summary": "Urząd Miasta Krakowa poinformował o incydencie cyberbezpieczeństwa, który wpłynął na działanie części systemów i aplikacji.",
-      "scope": "pl",
-      "sourceName": "Sekurak",
-      "sourceUrl": "https://sekurak.pl/zhackowali-systemy-it-w-urzedzie-miasta-krakowa/"
-    },
-    {
       "id": "2026-12-24-flexispot",
       "date": "2026-12-24",
       "discoveredAt": "2026-12-24T15:05:57+01:00",
@@ -203,6 +193,7 @@
     }
   ],
   "ignored": [
+    "https://sekurak.pl/zhackowali-systemy-it-w-urzedzie-miasta-krakowa/",
     "2026-12-21-coinbase",
     "https://www.bleepingcomputer.com/news/security/coinbase-data-breach-exposes-customer-kyc-verification-information/",
     "2026-12-21-eurostar",

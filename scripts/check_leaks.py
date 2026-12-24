@@ -84,6 +84,7 @@ UNCONFIRMED_SUMMARY_MARKERS = (
     "bada sprawę",
     "postępowanie wyjaśniające",
     "weryfikuje doniesienia",
+    "trwa weryfikacja",
     "sprawdza, czy",
     "rzekom",
     "domnieman",
@@ -96,6 +97,35 @@ UNCONFIRMED_SUMMARY_MARKERS = (
     "ryzyku wycieku",
     "potencjalny wyciek",
     "potencjalnego wycieku",
+)
+
+_DATA_LEAK_SUMMARY_RE = re.compile(
+    r"\b("
+    r"dan(?:e|ych|ymi|ym)|"
+    r"wyciek\w*|"
+    r"wykrad\w*|"
+    r"kradzie[żz]\w*|"
+    r"skradzion\w*|"
+    r"has[łl]\w*|"
+    r"hase[łl]|"
+    r"dokument\w*|"
+    r"pesel\w*|"
+    r"nip\w*|"
+    r"kart(?:y|ę|ą|ach|ami|owe|owych)?|"
+    r"baz(?:a|y|ę|ą|ie|ach|ami)?|"
+    r"poufno[śs]\w*|"
+    r"crm|"
+    r"e-?mail\w*|"
+    r"telefon\w*|"
+    r"informacj\w*|"
+    r"plik(?:i|ów|ach|ami|u|iem)?|"
+    r"kont(?:a|o|ach|ami|em)?|"
+    r"rekord\w*|"
+    r"skopiow\w*|"
+    r"ujawn\w*|"
+    r"kod(?:u|em)?\s+źródłow\w*"
+    r")\b",
+    re.IGNORECASE,
 )
 
 # Substrings (lowercase) used only for general tech/business/news feeds with filter_keywords=true.
@@ -182,6 +212,11 @@ def fetch_prev_seen_hashes(status_url: str, today: date, timeout: int = 8) -> di
 def _summary_sounds_unconfirmed(summary: str) -> bool:
     low = (summary or "").lower()
     return any(marker in low for marker in UNCONFIRMED_SUMMARY_MARKERS)
+
+
+def _summary_mentions_data_leak(summary: str) -> bool:
+    """Ensure the approved summary actually describes a data leak/breach, not a pure IT outage."""
+    return bool(_DATA_LEAK_SUMMARY_RE.search(summary or ""))
 
 
 @dataclass
@@ -441,26 +476,45 @@ def extract_article_text(raw_html: str, max_chars: int = MAX_ARTICLE_CHARS) -> s
     return "\n".join(out_parts).strip()
 
 
-def fetch_article_text(url: str, max_chars: int = MAX_ARTICLE_CHARS, timeout: int = 10) -> str:
-    """Download a candidate article URL and return extracted plain text (or '' on failure)."""
+def fetch_article_text(
+    url: str,
+    max_chars: int = MAX_ARTICLE_CHARS,
+    timeout: int = 15,
+    retries: int = 1,
+    retry_delay: int = 3,
+) -> str:
+    """Download a candidate article URL (retrying once on timeout) and return plain text."""
     if not url or urlparse(url).scheme not in ("http", "https"):
         return ""
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": f"Mozilla/5.0 (compatible; {USER_AGENT})",
-                "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-                "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw_bytes = resp.read(500_000)
-        raw_html = raw_bytes.decode("utf-8", errors="replace")
-        return extract_article_text(raw_html, max_chars=max_chars)
-    except Exception as exc:
-        print(f"[warn] Article fetch failed ({url}): {exc}", file=sys.stderr)
-        return ""
+    for attempt in range(1 + retries):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": f"Mozilla/5.0 (compatible; {USER_AGENT})",
+                    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw_bytes = resp.read(500_000)
+            raw_html = raw_bytes.decode("utf-8", errors="replace")
+            return extract_article_text(raw_html, max_chars=max_chars)
+        except urllib.error.HTTPError as exc:
+            # Do not retry hard 403/404/451 blocks.
+            print(f"[warn] Article fetch HTTP error ({url}): {exc}", file=sys.stderr)
+            return ""
+        except Exception as exc:
+            if attempt < retries:
+                print(
+                    f"[warn] Article fetch attempt {attempt + 1} failed ({url}): {exc}; retrying in {retry_delay}s.",
+                    file=sys.stderr,
+                )
+                time.sleep(retry_delay)
+                continue
+            print(f"[warn] Article fetch failed ({url}): {exc}", file=sys.stderr)
+            return ""
+    return ""
 
 
 def build_prompt(
@@ -515,7 +569,7 @@ ZASADY KWALIFIKACJI (OGÓLNE I BEZWZGLĘDNE):
 1. POTWIERDZONE NARUSZENIE DANYCH:
    - Zwracaj WYŁĄCZNIE potwierdzone wycieki prywatnych danych (bazy, hasła, PESEL, NIP, e-maile, telefony, dokumenty, rezerwacje, kod źródłowy, ransomware z potwierdzoną eksfiltracją),
    - ORAZ sytuacje, w których sama poszkodowana firma/instytucja oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub UODO / CSIRT NASK.
-   - ODRZUCAJ: DDoS, awarie techniczne, phishing/scam, same podatności CVE, artykuły oparte wyłącznie na niepotwierdzonym twierdzeniu/groźbie grupy ransomware (gdy firma zaprzecza lub dopiero bada sprawę), oraz scraping danych publicznie widocznych w profilach.
+   - ODRZUCAJ: DDoS, awarie techniczne i samo ograniczenie dostępności systemów/aplikacji gdy instytucja dopiero weryfikuje czy doszło do wycieku danych („trwa weryfikacja, czy doszło do wycieku”), phishing/scam, same podatności CVE, artykuły oparte wyłącznie na niepotwierdzonym twierdzeniu/groźbie grupy ransomware (gdy firma zaprzecza lub dopiero bada sprawę), oraz scraping danych publicznie widocznych w profilach.
 2. ŚWIEŻOŚĆ (PIERWSZE UJAWNIENIE):
    - Liczy się data PIERWSZEGO publicznego ujawnienia lub rozesłania komunikatów do klientów przez tę konkretną poszkodowaną markę (musi mieścić się w ostatnich 2 dniach: {two_days_ago}, {yesterday} lub {today.isoformat()}).
    - UWAGA: NIE myl daty technicznego włamania/zdarzenia (często sprzed 1–4 tygodni lub miesięcy — to normalne!) z datą ujawnienia. Jeśli atak nastąpił u zewnętrznego dostawcy i wcześniej informowała o nim inna firma, ale dziś po raz pierwszy ujawnia go kolejna, odrębna marka dla swoich klientów — jest to ŚWIEŻE ujawnienie (z dzisiejszą datą).
@@ -847,7 +901,7 @@ KRYTERIA FACT-CHECKU (WSZYSTKIE MUSZĄ BYĆ SPEŁNIONE):
    - Natomiast jeśli **dla tej samej marki** pierwsze publiczne ujawnienie lub rozesłanie maili nastąpiło **3 lub więcej dni temu**, albo artykuł jest podsumowaniem wcześniejszych spraw lub przedrukiem dodania starszej bazy do agregatora wycieków -> `is_fresh_disclosure: false` i `approve: false`.
    - W `disclosure_date` wpisz faktyczną datę YYYY-MM-DD pierwszego ujawnienia dla tej marki (jeśli wczoraj lub przedwczoraj — wpisz tamtą datę, nie dzisiejszą!).
 2. POTWIERDZENIE WYCIEKU (`victim_or_authority_confirmed` + `is_private_nonpublic_data`):
-   - `victim_or_authority_confirmed`: `true` jeśli poszkodowana firma, urząd (UODO/CERT/CSIRT/policja) lub wiarygodna redakcja potwierdziła wyciek LUB oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub organ nadzorczy. Jeśli artykuł opiera się wyłącznie na niepotwierdzonej groźbie/okupie grupy ransomware, a firma dopiero bada sprawę lub zaprzecza -> `false` i `approve: false`.
+   - `victim_or_authority_confirmed`: `true` jeśli poszkodowana firma, urząd (UODO/CERT/CSIRT/policja) lub wiarygodna redakcja potwierdziła wyciek LUB oficjalnie potwierdziła nieuprawniony dostęp do systemu CRM / bazy z danymi osobowymi klientów i powiadomiła klientów lub organ nadzorczy. Jeśli artykuł opisuje wyłącznie incydent techniczny / wyłączenie systemów i aplikacji z dopiskiem „trwa weryfikacja, czy doszło do wycieku danych osobowych” (brak potwierdzenia naruszenia danych!), ALBO opiera się wyłącznie na niepotwierdzonej groźbie/okupie grupy ransomware -> `false` i `approve: false`.
    - `is_private_nonpublic_data`: `true` WYŁĄCZNIE dla prywatnych, niepublicznych danych (hasła, e-maile, telefony, PESEL, NIP, rezerwacje, dokumenty, prywatne bazy CRM). Jeśli dotyczy wyłącznie publicznie widocznych profili (scraping) -> `false` i `approve: false`.
 3. TEST POLSKI (`affects_poland`):
    - TAK (`scope: "pl"`): polska firma, sklep, hosting, serwis, urząd, szkoła, szpital lub instytucja w Polsce.
@@ -1204,6 +1258,9 @@ def validate_and_merge(
 
         if _summary_sounds_unconfirmed(summary):
             print(f"[skip] Unconfirmed wording in summary for {entity}: {summary}", file=sys.stderr)
+            continue
+        if not _summary_mentions_data_leak(summary):
+            print(f"[skip] Summary does not describe a data leak (likely outage) for {entity}: {summary}", file=sys.stderr)
             continue
 
         record = {
