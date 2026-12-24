@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-24-flexispot",
+      "date": "2026-12-24",
+      "discoveredAt": "2026-12-24T15:05:57+01:00",
+      "entity": "Flexispot",
+      "summary": "Sklep internetowy Flexispot poinformował o nieautoryzowanym dostępie do danych kart płatniczych klientów.",
+      "scope": "pl",
+      "sourceName": "Sekurak",
+      "sourceUrl": "https://sekurak.pl/wyciek-danych-%e2%9d%8c-kart-platniczych-ze-sklepu-flexispot-numer-data-waznosci-cvv/"
+    },
+    {
       "id": "2026-12-24-mazowiecki-szpital-wojewodzki-w-siedlcach",
       "date": "2026-12-24",
       "discoveredAt": "2026-12-24T09:05:55+01:00",
