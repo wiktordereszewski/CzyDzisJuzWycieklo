@@ -12,6 +12,16 @@
       "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wyciekly-dane-kilkunastu-tysiecy-pacjentow-polskich-przychodni"
     },
     {
+      "id": "2026-12-28-goout",
+      "date": "2026-12-28",
+      "discoveredAt": "2026-12-29T12:05:58+01:00",
+      "entity": "GoOut",
+      "summary": "Platforma biletowa GoOut poinformowała użytkowników w tym z Polski o nieuprawnionym dostępie do danych.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/cyberataki/cyberatak-na-czeska-platforme-biletowa-mozliwy-wyciek-danych-polakow"
+    },
+    {
       "id": "2026-12-28-instytut-lacznosci",
       "date": "2026-12-28",
       "discoveredAt": "2026-12-28T20:05:51+01:00",
