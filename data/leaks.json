@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-29-famar",
+      "date": "2026-12-29",
+      "discoveredAt": "2026-12-29T08:05:56+01:00",
+      "entity": "FAMAR",
+      "summary": "Spółka Famar potwierdziła incydent bezpieczeństwa skutkujący ujawnieniem danych osobowych i medycznych pacjentów.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wyciekly-dane-kilkunastu-tysiecy-pacjentow-polskich-przychodni"
+    },
+    {
       "id": "2026-12-28-instytut-lacznosci",
       "date": "2026-12-28",
       "discoveredAt": "2026-12-28T20:05:51+01:00",
