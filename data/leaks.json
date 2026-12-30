@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-29-prometeusz-finanse",
+      "date": "2026-12-29",
+      "discoveredAt": "2026-12-30T07:06:05+01:00",
+      "entity": "Prometeusz Finanse",
+      "summary": "Firma pożyczkowa Profimo potwierdziła incydent bezpieczeństwa w wyniku którego mogło dojść do wycieku danych klientów.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/cyberatak-na-polska-firme-pozyczkowa-wyciekly-dane-klientow"
+    },
+    {
       "id": "2026-12-29-famar",
       "date": "2026-12-29",
       "discoveredAt": "2026-12-29T08:05:56+01:00",
