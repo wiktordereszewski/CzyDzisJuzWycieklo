@@ -22,6 +22,16 @@
       "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wyciekly-dane-kilkunastu-tysiecy-pacjentow-polskich-przychodni"
     },
     {
+      "id": "2026-12-28-zaklad-gospodarki-komunalnej-w-zawierciu",
+      "date": "2026-12-28",
+      "discoveredAt": "2026-12-30T12:05:50+01:00",
+      "entity": "Zakład Gospodarki Komunalnej w Zawierciu",
+      "summary": "Zakład Gospodarki Komunalnej w Zawierciu poinformował o kradzieży sprzętu zawierającego niezaszyfrowane adresy.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wlamanie-do-pszok-w-zawierciu-skradziono-sprzet-z-nieszyfrowanymi-danymi"
+    },
+    {
       "id": "2026-12-28-goout",
       "date": "2026-12-28",
       "discoveredAt": "2026-12-29T12:05:58+01:00",
