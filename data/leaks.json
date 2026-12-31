@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-31-paymove",
+      "date": "2026-12-31",
+      "discoveredAt": "2026-12-31T15:05:50+01:00",
+      "entity": "Paymove",
+      "summary": "Operator płatności Paymove poinformował o wycieku danych obejmującym adresy e-mail i numery rejestracyjne.",
+      "scope": "pl",
+      "sourceName": "Telepolis",
+      "sourceUrl": "https://www.telepolis.pl/tech/bezpieczenstwo/wyciek-danych-z-paymove"
+    },
+    {
       "id": "2026-12-31-platforma-dla-szkol-jezykowych",
       "date": "2026-12-31",
       "discoveredAt": "2026-12-31T07:05:52+01:00",
