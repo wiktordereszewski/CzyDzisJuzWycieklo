@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2026-12-31-platforma-dla-szkol-jezykowych",
+      "date": "2026-12-31",
+      "discoveredAt": "2026-12-31T07:05:52+01:00",
+      "entity": "Platforma dla szkół językowych",
+      "summary": "Centrum Języków Obcych Moose poinformowało o cyberataku na platformę LangLion skutkującym wyciekiem danych.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/zhakowano-platforme-dla-szkol-jezykowych-ryzyko-wycieku-danych-dzieci"
+    },
+    {
       "id": "2026-12-29-prometeusz-finanse",
       "date": "2026-12-29",
       "discoveredAt": "2026-12-30T07:06:05+01:00",
