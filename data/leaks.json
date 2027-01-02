@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2027-01-02-siec-parkingow-lotniskowych",
+      "date": "2027-01-02",
+      "discoveredAt": "2027-01-02T12:05:49+01:00",
+      "entity": "Sieć parkingów lotniskowych",
+      "summary": "Sekurak poinformował o wycieku danych rezerwacji i faktur z polskiej sieci parkingów lotniczych START Parking.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/parkujesz-przy-lotnisku-wyciekly-dane-klientow-sieci-parkingow"
+    },
+    {
       "id": "2027-01-01-accor",
       "date": "2027-01-01",
       "discoveredAt": "2027-01-01T07:05:52+01:00",
