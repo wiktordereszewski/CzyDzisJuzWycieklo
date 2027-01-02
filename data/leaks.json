@@ -2,6 +2,16 @@
   "monitoringStarted": "2026-12-17",
   "leaks": [
     {
+      "id": "2027-01-02-guess",
+      "date": "2027-01-02",
+      "discoveredAt": "2027-01-02T13:05:52+01:00",
+      "entity": "GUESS",
+      "summary": "Według doniesień sprawca uzyskał dostęp do środowiska IT dostawcy i pozyskał kopię danych klientów marki GUESS.",
+      "scope": "pl",
+      "sourceName": "CyberDefence24",
+      "sourceUrl": "https://cyberdefence24.pl/cyberbezpieczenstwo/wycieki-danych/wyciekly-dane-klientow-guess-zhakowano-dostawce"
+    },
+    {
       "id": "2027-01-02-siec-parkingow-lotniskowych",
       "date": "2027-01-02",
       "discoveredAt": "2027-01-02T12:05:49+01:00",
